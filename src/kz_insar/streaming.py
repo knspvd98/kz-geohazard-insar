@@ -193,37 +193,38 @@ def download_opera_tropo_for_dates(
     out_dir: Path,
     acq_utc_hour: int = 2,
 ) -> list[Path]:
-    """Download NASA OPERA L4 TROPO-ZENITH (.nc) granules matching SAR acquisition dates via ~/.netrc."""
+    """Optional pre-downloader for NASA OPERA L4 TROPO-ZENITH (.nc) granules matching MintPy 1.6.4
+    naming (`OPERA_L4_TROPO-ZENITH_<YYYYMMDDTHHMMSSZ>_*_HRES_v*.nc`, model hours 00/06/12/18 UTC).
+
+    Note: MintPy 1.6.4 (`mintpy/tropo_opera.py`) automatically searches and spatially subsets
+    missing OPERA files from ASF collections `C3717139408-ASF` / `C1273910987-ASF` using `~/.netrc`
+    whenever `asf_search` and `fsspec` are installed in the MintPy environment. Use this helper only
+    if you want to pre-cache granules explicitly before running `smallbaselineApp.py`.
+    """
     out_dir.mkdir(parents=True, exist_ok=True)
     user, pwd = get_earthdata_auth()
     session = asf.ASFSession().auth_with_creds(user, pwd)
     saved = []
+    model_hours = (0, 6, 12, 18)
+    nearest_hr = min(model_hours, key=lambda h: abs(h - acq_utc_hour))
 
     for d in sorted(set(dates_yyyymmdd)):
-        d_iso = f"{d[:4]}-{d[4:6]}-{d[6:8]}"
-        t0 = f"{d_iso}T00:00:00Z"
-        t1 = f"{d_iso}T23:59:59Z"
-        existing = list(out_dir.glob(f"*{d}*.nc"))
+        token = f"{d}T{nearest_hr:02d}0000Z"
+        existing = list(out_dir.glob(f"OPERA_L4_TROPO-ZENITH_{token}_*_HRES_v*.nc"))
         if existing:
             saved.append(existing[0])
             continue
+        d_iso = f"{d[:4]}-{d[4:6]}-{d[6:8]}"
         res = asf.geo_search(
             intersectsWith=f"POINT({center_lon} {center_lat})",
-            dataset="OPERA-S1",
-            processingLevel="TROPO-ZENITH",
-            start=t0,
-            end=t1,
-            maxResults=8,
+            collections=["C3717139408-ASF", "C1273910987-ASF"],
+            start=f"{d_iso}T{nearest_hr:02d}:00:00Z",
+            end=f"{d_iso}T{nearest_hr:02d}:59:59Z",
+            maxResults=4,
         )
         if not res:
             continue
-        # Pick granule closest to acq_utc_hour
-        def hour_dist(r):
-            st = r.properties.get("startTime", "")
-            hr = int(st[11:13]) if len(st) >= 13 else 12
-            return abs(hr - acq_utc_hour)
-
-        best = sorted(res, key=hour_dist)[0]
+        best = res[0]
         best.download(path=str(out_dir), session=session)
         fname = best.properties.get("fileName")
         if fname and (out_dir / fname).exists():
