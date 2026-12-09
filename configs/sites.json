@@ -1,0 +1,89 @@
+{
+  "project": "kz-geohazard-insar",
+  "description": "Multi-site, multi-sensor (Sentinel-1C + NISAR L-band + Sentinel-2 + OPERA L4 TROPO) InSAR & Physics-Informed Deep Learning benchmark for Central Asian dams, tailings, and open-pit mines.",
+  "sites": {
+    "sardoba_breach_2020": {
+      "name": "Сардобинская плотина (прорыв 2020-05-01)",
+      "role": "blind_positive_ground_truth",
+      "regime": "arid_2d_pre_breach",
+      "center_lat": 40.340,
+      "center_lon": 68.405,
+      "bbox_wgs84": [68.28, 40.24, 68.52, 40.44],
+      "start_date": "2018-01-01",
+      "end_date": "2020-05-01",
+      "breach_date": "2020-05-01",
+      "tracks": {
+        "ASC": {"path": 71, "verified_dates": 71, "range": "2018-01-10..2020-04-29"},
+        "DESC": {"path": 151, "verified_dates": 67, "range": "2018-01-04..2020-04-23"}
+      },
+      "nisar_available": false,
+      "notes": "Catastrophic earthfill dam failure (flooded 14 villages in Turkestan region, KZ). Held out strictly for blind zero-shot early-warning validation."
+    },
+    "voroshilovskoe_breach_2024": {
+      "name": "Ворошиловское вдхр. (прорыв 2024-03-30)",
+      "role": "hard_case_boundary_truth",
+      "regime": "foothill_snow_2d_pre_breach",
+      "center_lat": 43.4508,
+      "center_lon": 76.8094,
+      "bbox_wgs84": [76.72, 43.38, 76.90, 43.52],
+      "start_date": "2022-01-01",
+      "end_date": "2024-03-31",
+      "breach_date": "2024-03-30",
+      "tracks": {
+        "ASC": {"path": 56, "verified_dates": 67, "range": "2022-01-12..2024-03-26"},
+        "DESC": {"path": 107, "verified_dates": 60, "range": "2022-01-04..2024-03-30"}
+      },
+      "nisar_available": false,
+      "notes": "Small clay dam spring snowmelt breach (Almaty region). Tests honest C-band limits during winter/melt."
+    },
+    "kostanay_ssgpo_karatomar": {
+      "name": "Костанай (ССГПО хвосты + Каратомар + Соколовско-Сарбайские карьеры)",
+      "role": "harsh_winter_1d_benchmark",
+      "regime": "continental_winter_1d_plus_nisar",
+      "center_lat": 53.025,
+      "center_lon": 63.220,
+      "bbox_wgs84": [62.99, 52.87, 63.39, 53.10],
+      "start_date": "2025-04-16",
+      "end_date": "2026-12-09",
+      "tracks": {
+        "DESC": {"path": 166, "frame": 414, "verified_dates": 48, "range": "2025-04-16..2026-12-02"}
+      },
+      "nisar_available": true,
+      "nisar_tracks": {"DESC": {"path": 107, "frame": 62}, "ASC": {"path": 84, "frame": 28}},
+      "aoi_geojson": "aoi/kostanay_stage2.geojson",
+      "notes": "Already processed (89 IFGs in Stage 1-2); upgrade with OPERA L4 TROPO + 4 looped winter-bridge pairs."
+    },
+    "shardara_dam": {
+      "name": "Шардаринская плотина (5.2 млрд м³, Сырдарья)",
+      "role": "strategic_2d_mega_dam",
+      "regime": "mild_winter_2d_year_round",
+      "center_lat": 41.253,
+      "center_lon": 67.968,
+      "bbox_wgs84": [67.85, 41.15, 68.08, 41.35],
+      "start_date": "2024-01-01",
+      "end_date": "2026-12-10",
+      "tracks": {
+        "ASC": {"path": 71, "verified_dates": 88, "range": "2024-01-03..2026-12-01"},
+        "DESC": {"path": 151, "verified_dates": 97, "range": "2024-01-09..2026-12-07"}
+      },
+      "nisar_available": true,
+      "notes": "Major strategic earthfill dam of southern Kazakhstan. Ideal for year-round 2D (Up-Down/East-West) + Sentinel-2 NDWI hydro-elastic coupling."
+    },
+    "aktogay_mine": {
+      "name": "Актогай ГОК (KAZ Minerals — карьер + хвостохранилище)",
+      "role": "semi_arid_2d_mine_plus_nisar",
+      "regime": "semi_arid_2d_c_l_fusion",
+      "center_lat": 46.970,
+      "center_lon": 79.990,
+      "bbox_wgs84": [79.82, 46.84, 80.16, 47.08],
+      "start_date": "2024-01-01",
+      "end_date": "2026-12-10",
+      "tracks": {
+        "ASC": {"path": 85, "verified_dates": 77, "range": "2024-01-04..2026-07-11"},
+        "DESC": {"path": 34, "verified_dates": 31, "range": "2025-08-17..2026-12-05"}
+      },
+      "nisar_available": true,
+      "notes": "57 NISAR GUNW files (A:31/D:26) in Jun-Dec 2026 — best site in Kazakhstan for native MintPy NISAR L-band vs Sentinel-1C cross-sensor fusion."
+    }
+  }
+}

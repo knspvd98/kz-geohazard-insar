@@ -1,0 +1,32 @@
+# Python / Jupyter
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.ipynb_checkpoints/
+.DS_Store
+
+# Heavy geospatial data, rasters, HDF5, archives, checkpoints (stored on Google Drive / Zenodo)
+data/
+outputs/
+checkpoints/
+*.h5
+*.he5
+*.tif
+*.tiff
+*.zip
+*.npz
+*.zarr/
+*.pt
+*.pth
+*.nc
+*.grb*
+*.log
+
+# Secrets & credentials (NEVER commit!)
+.netrc
+_netrc
+.cdsapirc
+.env
+*.key
+*.pem
