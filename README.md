@@ -31,15 +31,16 @@ Designed to run cleanly on **Google Colab Pro (L4 / A100 GPU + Google Drive)** w
 
 ## Google Colab Pro Quickstart
 
-1. Push this repository to your GitHub account.
-2. In **Google Colab**, open the **Secrets** panel (🔑 icon on the left) and add:
-   - `EARTHDATA_USER` — your NASA Earthdata username
-   - `EARTHDATA_PASS` — your NASA Earthdata password
-3. Run notebooks in order on Colab Pro (**Runtime → Change runtime type → L4 or A100 GPU, High-RAM**):
-   - `notebooks/00_colab_setup_and_recon.ipynb` — mounts Drive, installs `micromamba` + `GDAL` + `MintPy` (~45s), checks HyP3 credits & plans closed-loop SBAS networks.
-   - `notebooks/01_build_2d_sbas_dataset.ipynb` — submits/streams HyP3 pairs via HTTP Range, downloads `OPERA L4 TROPO`, runs MintPy SBAS + 2D `ASC/DESC` decomposition + native `prep_nisar.py`, exports compact cubes to Drive.
-   - `notebooks/02_train_geohazard_dl.ipynb` — trains & evaluates Modules A, B, C on CUDA GPU with strict **Leave-One-Site-Out** and blind Sardoba pre-breach validation.
-   - `notebooks/03_portal_and_audit.ipynb` — runs LODO/bootstrap statistical audit, generates multi-site interactive Leaflet dashboard & 300-DPI figures.
+Click any badge to launch directly in **Google Colab Pro** (set **Runtime → Change runtime type → L4 or A100 GPU, High-RAM** for Notebook 02):
+
+| Notebook | Purpose | Launch |
+|---|---|---|
+| `00_colab_setup_and_recon.ipynb` | Mount Drive, install `GDAL + MintPy` via `micromamba` (~45s), 0-credit 5-site network planner | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/knspvd98/kz-geohazard-insar/blob/main/notebooks/00_colab_setup_and_recon.ipynb) |
+| `01_build_2d_sbas_dataset.ipynb` | Submit/stream HyP3 via HTTP Range + `OPERA L4 TROPO` + MintPy 2D (`ASC+DESC`) SBAS | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/knspvd98/kz-geohazard-insar/blob/main/notebooks/01_build_2d_sbas_dataset.ipynb) |
+| `02_train_geohazard_dl.ipynb` | Train & evaluate Modules A/B/C on CUDA GPU (`Leave-One-Site-Out` + blind Sardoba test) | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/knspvd98/kz-geohazard-insar/blob/main/notebooks/02_train_geohazard_dl.ipynb) |
+| `03_portal_and_audit.ipynb` | `LODO/bootstrap` audit + multi-site interactive Leaflet dashboard & figures | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/knspvd98/kz-geohazard-insar/blob/main/notebooks/03_portal_and_audit.ipynb) |
+
+Before running, open **Colab Secrets** (🔑 icon on the left) and add `EARTHDATA_USER` and `EARTHDATA_PASS`.
 
 ---
 
