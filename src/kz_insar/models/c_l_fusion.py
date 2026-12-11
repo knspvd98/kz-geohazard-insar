@@ -95,8 +95,10 @@ class CrossBandFusionUNet(nn.Module):
         u1 = self.d1(torch.cat([u1, s1], dim=1))
 
         head = self.out(u1)
-        gate = torch.sigmoid(head[:, 0:1])  # suppresses noisy low-coh NISAR blowups!
-        refine = head[:, 1:2]
+        nisar_coh = x[:, 1:2].clamp(0.0, 1.0)
+        min_gate = 0.50 * (nisar_coh > 0.45).float()
+        gate = min_gate + (1.0 - min_gate) * torch.sigmoid(head[:, 0:1])
+        refine = 10.0 * torch.tanh(head[:, 1:2] / 10.0)
         return gate * nisar_up + refine
 
 
@@ -106,20 +108,23 @@ def phase_conservation_loss(
     nisar_80m: torch.Tensor,
     s1_valid_mask: torch.Tensor,
     nisar_coh_80m: torch.Tensor,
-    lambda_cons: float = 0.25,
-    signal_boost: float = 2.0,
+    lambda_cons: float = 0.50,
+    signal_boost: float = 5.0,
 ) -> torch.Tensor:
-    """Signal-weighted Huber loss (upweights real `|S1| > 10 mm` pixels so model cannot cheat by
-    predicting 0 everywhere!) + coherent 2x2 spatial-average conservation against 80m NISAR."""
+    """Signal-weighted Huber loss (strongly upweights `|S1| > 10 mm` and `|S1| > 15 mm` pixels
+    to prevent amplitude erasure) + coherent 2x2 spatial-average conservation against 80m NISAR."""
     m = s1_valid_mask.float()
-    # Upweight high-deformation pixels so shrinkage-to-zero is heavily penalized!
-    w_sig = 1.0 + signal_boost * (torch.abs(target_s1_40m) > 10.0).float()
+    w_sig = (
+        1.0
+        + signal_boost * (torch.abs(target_s1_40m) > 10.0).float()
+        + signal_boost * (torch.abs(target_s1_40m) > 15.0).float()
+    )
     w = m * w_sig
     l_s1 = (F.huber_loss(pred_40m, target_s1_40m, reduction="none", delta=5.0) * w).sum() / w.sum().clamp_min(1.0)
 
     pred_80m = F.avg_pool2d(pred_40m, kernel_size=2, stride=2)
     if pred_80m.shape[-2:] != nisar_80m.shape[-2:]:
         pred_80m = F.interpolate(pred_80m, size=nisar_80m.shape[-2:], mode="bilinear", align_corners=False)
-    w_n = ((nisar_coh_80m > 0.40) & (torch.abs(nisar_80m) < 60.0)).float()
+    w_n = ((nisar_coh_80m > 0.45) & (torch.abs(nisar_80m) < 60.0)).float()
     l_cons = (F.huber_loss(pred_80m, nisar_80m, reduction="none", delta=5.0) * w_n).sum() / w_n.sum().clamp_min(1.0)
     return l_s1 + lambda_cons * l_cons
