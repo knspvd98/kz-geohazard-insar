@@ -9,9 +9,8 @@ from __future__ import annotations
 
 import argparse
 import json
-import sys
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 import h5py
 import matplotlib
@@ -21,86 +20,123 @@ import numpy as np
 from PIL import Image
 import pyproj
 import rasterio
+from rasterio.features import rasterize
 from rasterio.transform import from_origin
 from rasterio.warp import Resampling, calculate_default_transform, reproject
+from scipy.ndimage import zoom
+from shapely.geometry import shape as shp_shape
+from shapely.ops import transform as shp_transform
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
-from run_4site_physics_audit import (
-    SITE_SPECS,
-    _resolve_utm_epsg,
-    find_site_dir,
-    load_2d_velocity,
-    load_mintpy_orbit,
-    rasterize_geojson,
-)
-
-
-VMAX_BY_SITE = {
-    "sardoba_breach_2020": 25.0,
-    "shardara_dam": 15.0,
-    "aktogay_mine": 25.0,
-    "kostanay_ssgpo_karatomar": 15.0,
+SITE_SPECS = {
+    "sardoba_breach_2020": {"aoi": "aoi/sardoba_2020.geojson", "urban_ref": "sardoba_urban_south", "vmax": 25.0},
+    "shardara_dam": {"aoi": "aoi/shardara_2026.geojson", "urban_ref": "shardara_urban_ctrl", "vmax": 15.0},
+    "aktogay_mine": {"aoi": "aoi/aktogay_2026.geojson", "urban_ref": "aktogay_plant_ctrl", "vmax": 25.0},
+    "kostanay_ssgpo_karatomar": {"aoi": "aoi/kostanay_stage2.geojson", "urban_ref": "ctrl_rudny_urban", "vmax": 15.0},
 }
 
 
-def _build_src_crs_and_transform(attrs: dict, feats: List[dict], shape: tuple):
-    x0 = float(attrs["X_FIRST"])
-    y0 = float(attrs["Y_FIRST"])
+def find_site_dir(site_id: str, roots: List[Path]) -> Optional[Path]:
+    for root in roots:
+        if not root.exists():
+            continue
+        direct = root / "sites" / site_id
+        if direct.is_dir() and (direct / "DESC").exists():
+            return direct
+        hits = [p for p in root.rglob(site_id) if p.is_dir() and (p / "DESC").exists()]
+        if hits:
+            return hits[0]
+    return None
+
+
+def _resolve_utm_epsg(attrs: dict, feats: List[dict]) -> Optional[int]:
     dx = abs(float(attrs["X_STEP"]))
-    dy = abs(float(attrs["Y_STEP"]))
-    epsg = _resolve_utm_epsg(attrs, feats)
-    src_crs = rasterio.crs.CRS.from_epsg(epsg if epsg is not None else 4326)
-    src_tf = from_origin(x0, y0, dx, dy)
-    return src_crs, src_tf
+    if dx < 0.1:
+        return None
+    raw_epsg = attrs.get("EPSG")
+    if raw_epsg is not None:
+        try:
+            code = int(str(raw_epsg).replace("EPSG:", "").strip())
+            if 32601 <= code <= 32760:
+                return code
+        except ValueError:
+            pass
+    utm_zone = str(attrs.get("UTM_ZONE", "")).strip().upper()
+    if len(utm_zone) >= 2 and utm_zone[:-1].isdigit():
+        return (32600 if utm_zone.endswith("N") else 32700) + int(utm_zone[:-1])
+    c = shp_shape(feats[0]["geometry"]).centroid
+    zone = int((c.x + 180.0) // 6.0) + 1
+    return (32600 if c.y >= 0 else 32700) + zone
 
 
-def export_site_overlay(
-    site_id: str,
-    spec: dict,
-    site_dir: Path,
-    out_dir: Path,
-    tcoh_min: float = 0.85,
-) -> dict:
-    aoi_path = REPO_ROOT / spec["aoi"]
-    gj = json.loads(aoi_path.read_text())
+def _load_orbit(site_dir: Path, orbit: str) -> Dict:
+    mdir = site_dir / orbit / "mintpy"
+    with h5py.File(mdir / "velocity.h5", "r") as f:
+        vel = f["velocity"][:].astype(np.float32) * 1000.0
+        attrs = dict(f.attrs)
+    with h5py.File(mdir / "temporalCoherence.h5", "r") as f:
+        tcoh = f[list(f.keys())[0]][:].astype(np.float32)
+    with h5py.File(mdir / "numTriNonzeroIntAmbiguity.h5", "r") as f:
+        ntri = f[list(f.keys())[0]][:].astype(np.float32)
+    return {"vel": vel, "tcoh": tcoh, "ntri": ntri, "attrs": attrs}
+
+
+def _load_2d_up(site_dir: Path, target_shape: Tuple[int, int]) -> Optional[np.ndarray]:
+    p2d = site_dir / "2d_sbas" / "velocity_2d.h5"
+    if not p2d.exists():
+        return None
+    with h5py.File(p2d, "r") as f:
+        vu = f["vel_up_mm_yr"][:].astype(np.float32)
+    if vu.shape != target_shape:
+        s = (target_shape[0] / vu.shape[0], target_shape[1] / vu.shape[1])
+        vu = zoom(np.nan_to_num(vu, nan=0.0), s, order=1)
+    return vu
+
+
+def _rasterize_zone(feat: dict, src_tf, epsg: Optional[int], shape: Tuple[int, int]) -> np.ndarray:
+    geom = shp_shape(feat["geometry"])
+    if epsg is not None:
+        tr = pyproj.Transformer.from_crs("EPSG:4326", f"EPSG:{epsg}", always_xy=True).transform
+        geom = shp_transform(tr, geom)
+    return rasterize([(geom, 1)], out_shape=shape, transform=src_tf, fill=0, all_touched=False).astype(bool)
+
+
+def export_site_overlay(site_id: str, spec: dict, site_dir: Path, out_dir: Path, tcoh_min: float = 0.85) -> dict:
+    gj = json.loads((REPO_ROOT / spec["aoi"]).read_text())
     feats = gj["features"]
 
-    orb_d = load_mintpy_orbit(site_dir, "DESC")
+    orb_d = _load_orbit(site_dir, "DESC")
     H, W = orb_d["vel"].shape
-    masks, _ = rasterize_geojson(aoi_path, orb_d["attrs"], (H, W))
+    attrs = orb_d["attrs"]
+    epsg = _resolve_utm_epsg(attrs, feats)
+    src_crs = rasterio.crs.CRS.from_epsg(epsg if epsg is not None else 4326)
+    src_tf = from_origin(float(attrs["X_FIRST"]), float(attrs["Y_FIRST"]), abs(float(attrs["X_STEP"])), abs(float(attrs["Y_STEP"])))
 
-    # Strict QC mask: only high-coherence, zero-closure-error pixels survive (water -> 0% alpha)
     qc = np.isfinite(orb_d["vel"]) & (orb_d["tcoh"] >= tcoh_min) & (orb_d["ntri"] == 0)
-
-    vu, _ = load_2d_velocity(site_dir, (H, W))
+    vu = _load_2d_up(site_dir, (H, W))
     if vu is not None:
         layer_type = "2D Vertical Up-Down"
-        raw = vu.astype(np.float32)
+        raw = vu
         qc = qc & np.isfinite(raw)
-        # Also require ASC QC if available so 2D overlay matches strict dual-orbit benchmark
-        asc_dir = site_dir / "ASC" / "mintpy"
-        if (asc_dir / "temporalCoherence.h5").exists():
-            orb_a = load_mintpy_orbit(site_dir, "ASC")
+        if (site_dir / "ASC" / "mintpy" / "temporalCoherence.h5").exists():
+            orb_a = _load_orbit(site_dir, "ASC")
             if orb_a["tcoh"].shape == (H, W):
                 qc = qc & (orb_a["tcoh"] >= tcoh_min) & (orb_a["ntri"] == 0)
     else:
         layer_type = "1D DESC LOS"
-        raw = orb_d["vel"].astype(np.float32)
+        raw = orb_d["vel"]
 
     # Local-reference relative to urban control median (0 mm/yr = stable built-up ground)
-    ref_mask = masks.get(spec["urban_ref"])
-    if ref_mask is not None and (ref_mask & qc).sum() >= 10:
-        ref_val = float(np.nanmedian(raw[ref_mask & qc]))
-        vel = raw - ref_val
-    else:
-        vel = raw.copy()
+    ref_feat = next((f for f in feats if (f["properties"].get("id") or f["properties"].get("zone_id")) == spec["urban_ref"]), None)
+    if ref_feat is not None:
+        ref_mask = _rasterize_zone(ref_feat, src_tf, epsg, (H, W))
+        if (ref_mask & qc).sum() >= 10:
+            raw = raw - float(np.nanmedian(raw[ref_mask & qc]))
 
-    vel_masked = np.where(qc, vel, np.nan).astype(np.float32)
+    vel_masked = np.where(qc, raw, np.nan).astype(np.float32)
 
-    # Reproject to EPSG:3857 (Web Mercator) so Leaflet L.imageOverlay aligns with zero latitude warp
-    src_crs, src_tf = _build_src_crs_and_transform(orb_d["attrs"], feats, (H, W))
+    # Reproject strictly to Web Mercator (EPSG:3857) so Leaflet L.imageOverlay has zero latitude shift
     dst_crs = rasterio.crs.CRS.from_epsg(3857)
     dst_tf, dst_w, dst_h = calculate_default_transform(src_crs, dst_crs, W, H, *rasterio.transform.array_bounds(H, W, src_tf))
     dst_arr = np.full((dst_h, dst_w), np.nan, dtype=np.float32)
@@ -116,13 +152,12 @@ def export_site_overlay(
         resampling=Resampling.nearest,
     )
 
-    # Exact WGS84 corners of the EPSG:3857 raster for Leaflet imageOverlay
     left_m, bottom_m, right_m, top_m = rasterio.transform.array_bounds(dst_h, dst_w, dst_tf)
     inv_merc = pyproj.Transformer.from_crs("EPSG:3857", "EPSG:4326", always_xy=True)
     west, south = inv_merc.transform(left_m, bottom_m)
     east, north = inv_merc.transform(right_m, top_m)
 
-    vmax = float(VMAX_BY_SITE.get(site_id, 20.0))
+    vmax = float(spec["vmax"])
     valid = np.isfinite(dst_arr)
     norm = np.clip((dst_arr + vmax) / (2.0 * vmax), 0.0, 1.0)
     rgba = (cm.get_cmap("RdBu")(np.where(valid, norm, 0.5)) * 255.0).astype(np.uint8)

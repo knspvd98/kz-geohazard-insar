@@ -1,42 +1,42 @@
 {
   "sardoba_breach_2020:sardoba_north_dam": {
     "strict_nTri0_tCoh85": {
-      "n_px": 449,
-      "vel_los_med": -18.38,
-      "vel_los_p05": -27.78,
-      "vel_up_med": -21.3
+      "n_px": 99,
+      "vel_los_med": -20.09,
+      "vel_los_p05": -26.7,
+      "vel_up_med": -22.98
     },
     "standard_nTri0_tCoh75": {
-      "n_px": 450,
-      "vel_los_med": -18.39,
-      "vel_los_p05": -27.85,
-      "vel_up_med": -21.32
+      "n_px": 99,
+      "vel_los_med": -20.09,
+      "vel_los_p05": -26.7,
+      "vel_up_med": -22.98
     },
     "relaxed_all_tCoh70": {
-      "n_px": 521,
-      "vel_los_med": -18.6,
-      "vel_los_p05": -29.12,
-      "vel_up_med": -21.32
+      "n_px": 115,
+      "vel_los_med": -19.77,
+      "vel_los_p05": -27.73,
+      "vel_up_med": -22.98
     }
   },
   "aktogay_mine:aktogay_tsf_dam": {
     "strict_nTri0_tCoh85": {
-      "n_px": 403,
-      "vel_los_med": -16.77,
-      "vel_los_p05": -32.65,
-      "vel_up_med": -19.64
+      "n_px": 287,
+      "vel_los_med": -6.01,
+      "vel_los_p05": -16.03,
+      "vel_up_med": -8.47
     },
     "standard_nTri0_tCoh75": {
-      "n_px": 410,
-      "vel_los_med": -16.97,
-      "vel_los_p05": -33.12,
-      "vel_up_med": -19.72
+      "n_px": 287,
+      "vel_los_med": -6.01,
+      "vel_los_p05": -16.03,
+      "vel_up_med": -8.47
     },
     "relaxed_all_tCoh70": {
-      "n_px": 1499,
-      "vel_los_med": -20.41,
-      "vel_los_p05": -42.24,
-      "vel_up_med": -19.72
+      "n_px": 462,
+      "vel_los_med": -7.81,
+      "vel_los_p05": -18.66,
+      "vel_up_med": -8.47
     }
   }
 }

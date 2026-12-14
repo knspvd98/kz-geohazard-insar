@@ -891,7 +891,7 @@ L.marker([40.3603, 68.4360], {{
     <div class="pop-sub">Sardoba Northern Embankment, PK 6&ndash;8</div>
     <table class="pop-table">
       <tr><td>Coordinates</td><td>40.3603&deg;N, 68.4360&deg;E</td></tr>
-      <tr><td>Pre-breach 2D Up</td><td>&minus;21.3 mm/yr</td></tr>
+      <tr><td>Pre-breach 2D Up</td><td>&minus;23.0 mm/yr</td></tr>
     </table>
   </div>
 `);
