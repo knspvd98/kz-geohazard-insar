@@ -524,17 +524,20 @@ def main():
                 ))
 
         # Along-crest chainage profile (0 -> L km) + differential settlement gradient (dS/dL)
+        # Note: for Shardara, ASC fell back to empirical height_correlation (+6.27 mm/yr lake-breeze bias,
+        # std 5.24 mm/yr), so along-crest gradient uses native OPERA L4 TROPO DESC (std 1.42 mm/yr, 97.3% nTri==0).
         if sid in CREST_CENTERLINES_WGS84:
             cl = CREST_CENTERLINES_WGS84[sid]
             epsg_site = _resolve_utm_epsg(orb_d["attrs"], feats) or 32642
+            use_2d_prof = sid != "shardara_dam"
             prof = extract_crest_chainage_profile(
                 coords_wgs84=cl["coords"],
                 attrs=orb_d["attrs"],
                 epsg=epsg_site,
                 vel_los=vel_rel,
                 qc_mask=qc_d,
-                vel_up=vu,
-                vel_ew=ve,
+                vel_up=vu if use_2d_prof else None,
+                vel_ew=ve if use_2d_prof else None,
                 cusum_final=cusum_final,
                 t_span_yr=float(orb_d["t_yr"][-1]),
             )

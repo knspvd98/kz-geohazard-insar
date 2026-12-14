@@ -284,13 +284,22 @@ def fit_hst_model(
     Xf0 = np.hstack([ones, X_time, Xh0, X_seas])
     Xnt0 = np.hstack([ones, Xh0, X_seas])
     Xnh0 = np.hstack([ones, X_time, X_seas])
+    base_cond = float(np.linalg.cond(Xf0)) if np.isfinite(Xf0).all() else 1e6
+    cond_cap = max(500.0, 10.0 * min(base_cond, 1e6))
+    min_unique = Xf0.shape[1] + 2
+    min_span = 0.5 * float(np.ptp(t_yr))
     for _ in range(n_boot):
         starts = rng.integers(0, n_obs - bl + 1, size=n_blocks)
         idx = np.concatenate([np.arange(s, s + bl) for s in starts])[:n_obs]
-        if np.std(t_yr[idx]) < 0.05:
+        if len(np.unique(idx)) < min_unique or np.ptp(t_yr[idx]) < min_span or np.std(t_yr[idx]) < 0.08:
+            continue
+        X_b = Xf0[idx]
+        if not np.isfinite(X_b).all():
+            continue
+        if base_cond < 1e6 and float(np.linalg.cond(X_b)) > cond_cap:
             continue
         yb = y[idx]
-        r2f_b, bf_b = _r2_sub(Xf0[idx], yb)
+        r2f_b, bf_b = _r2_sub(X_b, yb)
         r2nt_b, _ = _r2_sub(Xnt0[idx], yb)
         r2nh_b, _ = _r2_sub(Xnh0[idx], yb)
         b_dr2_t.append(max(0.0, r2f_b - r2nt_b))

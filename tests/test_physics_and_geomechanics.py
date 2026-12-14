@@ -165,3 +165,20 @@ def test_robust_zscore_preserves_nans():
     z = robust_zscore_scene(arr, np.ones((10, 10), dtype=bool))
     assert np.isnan(z[0, 0])
     assert np.isfinite(z[5, 5])
+
+
+def test_hst_small_n_bootstrap_rejects_ill_conditioned_draws():
+    # Short 16-epoch seasonal series (like Karatomar) should not explode velocity CI to ±500 mm/yr
+    rng = np.random.default_rng(7)
+    base = np.datetime64("2025-04-16")
+    offsets = np.linspace(0, 540, 16).astype(int)
+    dates = [str(base + np.timedelta64(int(d), "D")).replace("-", "") for d in offsets]
+    t_yr = offsets / 365.25
+    water = 19.0 + 3.0 * np.sin(2 * np.pi * t_yr)
+    disp = 1.5 * np.sin(2 * np.pi * t_yr) + rng.normal(0.0, 1.0, size=16)
+
+    res = fit_hst_model(dates, disp, dates, water, n_boot=300, block_len=4)
+    assert res["hst_ok"] is True
+    ci_lo, ci_hi = res["block_boot_ci95_vel_time_lag0"]
+    assert ci_lo is not None and ci_hi is not None
+    assert abs(ci_lo) < 50.0 and abs(ci_hi) < 50.0
