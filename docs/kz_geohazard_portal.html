@@ -2,337 +2,802 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"/>
-<title>KZ-GeoInSAR — Central Asia Dam &amp; Tailings InSAR Screening Map</title>
+<title>KZ-GeoInSAR — Central Asia Dam &amp; Tailings InSAR Screening</title>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500&display=swap" rel="stylesheet"/>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
+  :root {
+    --bg-rail: #0f0f10;
+    --bg-surface: #141415;
+    --bg-card: #19191b;
+    --bg-active: #232325;
+    --hairline: rgba(237, 237, 237, 0.08);
+    --hairline-strong: rgba(237, 237, 237, 0.14);
+    --text-primary: #ededed;
+    --text-secondary: #a1a1a6;
+    --text-muted: #85858b;
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
+    --sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+  }
+
   * { box-sizing: border-box; }
-  html, body, #map { height: 100%; width: 100%; margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: #0f172a; }
+  html, body {
+    height: 100%; width: 100%; margin: 0;
+    background: var(--bg-rail);
+    color: var(--text-primary);
+    font-family: var(--sans);
+    font-size: 13px;
+    line-height: 20px;
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+  }
 
-  .hud {
-    position: absolute; top: 12px; left: 54px; z-index: 1000;
-    background: rgba(255,255,255,0.96); backdrop-filter: blur(6px);
-    padding: 14px 16px; border-radius: 12px;
-    box-shadow: 0 4px 20px rgba(15,23,42,0.22);
-    width: 400px; max-width: calc(100vw - 70px);
-    border: 1px solid rgba(148,163,184,0.35);
+  .shell {
+    display: flex;
+    height: 100%;
+    width: 100%;
   }
-  .hud-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
-  .hud-title { font-weight: 700; font-size: 15px; line-height: 1.25; color: #0f172a; }
-  .hud-sub { font-size: 12px; color: #475569; line-height: 1.45; margin-top: 4px; }
-  .collapse-btn {
-    border: 1px solid #cbd5e1; background: #f8fafc; color: #334155;
-    border-radius: 6px; padding: 3px 8px; font-size: 11px; cursor: pointer; flex-shrink: 0;
-  }
-  .collapse-btn:hover { background: #e2e8f0; }
 
-  .site-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 10px; }
-  .site-btn {
-    text-align: left; padding: 7px 9px; border: 1px solid #cbd5e1; border-radius: 8px;
-    background: #ffffff; cursor: pointer; transition: all 0.15s ease;
+  .rail {
+    width: 276px;
+    flex: 0 0 276px;
+    height: 100%;
+    background: var(--bg-rail);
+    border-right: 1px solid var(--hairline);
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    z-index: 1000;
+    transition: transform 240ms var(--ease), opacity 200ms var(--ease);
   }
-  .site-btn:hover { border-color: #64748b; background: #f8fafc; }
-  .site-btn.active { border-color: #0f172a; background: #f1f5f9; box-shadow: inset 0 0 0 1px #0f172a; }
-  .site-btn .s-name { font-size: 12px; font-weight: 600; color: #0f172a; display: block; }
-  .site-btn .s-meta { font-size: 10.5px; color: #475569; display: block; margin-top: 2px; }
-  .site-btn.overview { grid-column: span 2; text-align: center; padding: 6px 8px; background: #f8fafc; }
+  .rail.collapsed {
+    display: none;
+  }
 
-  .badge {
-    display: inline-block; padding: 1px 6px; border-radius: 999px;
-    font-size: 10px; font-weight: 700; color: #fff; vertical-align: middle; margin-right: 4px;
+  .rail-head {
+    padding: 16px;
+    border-bottom: 1px solid var(--hairline);
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
   }
-  .b-red { background: #dc2626; }
-  .b-orange { background: #ea580c; }
-  .b-green { background: #16a34a; }
-  .b-blue { background: #0284c7; }
-  .b-slate { background: #64748b; }
+  .brand {
+    font-size: 16px;
+    font-weight: 500;
+    line-height: 20px;
+    color: var(--text-primary);
+  }
+  .brand-sub {
+    font-size: 12px;
+    line-height: 16px;
+    color: var(--text-muted);
+    margin-top: 4px;
+  }
 
-  .brief-box {
-    margin-top: 10px; padding: 9px 11px; border-radius: 8px;
-    background: #f8fafc; border-left: 3px solid #0f172a;
-    font-size: 11.5px; line-height: 1.48; color: #1e293b;
+  .icon-btn {
+    width: 28px; height: 28px;
+    border-radius: 6px;
+    border: 1px solid var(--hairline);
+    background: var(--bg-surface);
+    color: var(--text-muted);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background-color 150ms var(--ease), color 150ms var(--ease), border-color 150ms var(--ease);
   }
-  .brief-box strong { color: #0f172a; }
-  .hud-footer {
-    margin-top: 9px; padding-top: 8px; border-top: 1px solid #e2e8f0;
-    display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: #64748b;
+  .icon-btn:hover {
+    background: var(--bg-active);
+    color: var(--text-primary);
+    border-color: var(--hairline-strong);
   }
-  .hud-footer a { color: #0369a1; text-decoration: none; font-weight: 600; }
-  .hud-footer a:hover { text-decoration: underline; }
 
-  .legend {
-    position: absolute; bottom: 24px; right: 14px; z-index: 1000;
-    background: rgba(255,255,255,0.95); backdrop-filter: blur(6px);
-    padding: 10px 12px; border-radius: 10px;
-    box-shadow: 0 2px 14px rgba(15,23,42,0.18);
-    border: 1px solid rgba(148,163,184,0.35);
-    font-size: 11.5px; line-height: 1.65; max-width: 250px;
+  .section {
+    padding: 16px;
+    border-bottom: 1px solid var(--hairline);
   }
-  .legend-title { font-weight: 700; font-size: 12px; margin-bottom: 4px; color: #0f172a; }
-  .dot { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: 7px; vertical-align: middle; }
-
-  .popup-wrap { font-size: 12px; line-height: 1.48; min-width: 265px; max-width: 310px; }
-  .popup-zone { font-weight: 700; font-size: 13px; color: #0f172a; }
-  .popup-site { font-size: 11px; color: #64748b; margin-bottom: 6px; }
-  .popup-table { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 11.5px; }
-  .popup-table td { padding: 2px 0; vertical-align: top; }
-  .popup-table td:first-child { color: #64748b; padding-right: 8px; white-space: nowrap; }
-  .popup-table td:last-child { font-weight: 600; color: #0f172a; text-align: right; }
-  .popup-mech { margin-top: 6px; padding-top: 6px; border-top: 1px solid #e2e8f0; font-size: 11px; color: #334155; }
-
-  .breach-icon {
-    background: #dc2626; color: #fff; border: 2px solid #fff; border-radius: 50%;
-    width: 22px; height: 22px; display: flex; align-items: center; justify-content: center;
-    font-size: 12px; font-weight: 700; box-shadow: 0 2px 8px rgba(0,0,0,0.45);
+  .section-label {
+    font-size: 12px;
+    line-height: 16px;
+    font-weight: 400;
+    color: var(--text-muted);
+    margin-bottom: 8px;
   }
-  .site-pin {
-    background: #0f172a; color: #fff; border: 2px solid #fff; border-radius: 999px;
-    padding: 3px 9px; font-size: 11px; font-weight: 700; white-space: nowrap;
-    box-shadow: 0 2px 10px rgba(0,0,0,0.35);
-  }
-  .hidden { display: none !important; }
 
-  @media (max-width: 640px) {
-    .hud { left: 10px; right: 10px; top: 10px; width: auto; max-width: none; padding: 11px 12px; }
-    .legend { bottom: 16px; right: 10px; font-size: 10.5px; padding: 8px 10px; }
-    .leaflet-top.leaflet-left { top: auto; bottom: 20px; left: 8px; }
+  .site-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .site-row {
+    width: 100%;
+    height: 40px;
+    padding: 0 12px;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-primary);
+    font-family: var(--sans);
+    display: grid;
+    grid-template-columns: 8px 1fr auto;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
+    text-align: left;
+    transition: background-color 150ms var(--ease), border-color 150ms var(--ease);
+  }
+  .site-row:hover {
+    background: var(--bg-card);
+  }
+  .site-row.active {
+    background: var(--bg-active);
+    border-color: var(--hairline-strong);
+    box-shadow: inset 0 1px 0 rgba(237, 237, 237, 0.06);
+  }
+  .site-row.overview {
+    height: 32px;
+    margin-top: 4px;
+    color: var(--text-secondary);
+    grid-template-columns: 16px 1fr;
+  }
+  .dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    display: inline-block;
+    flex-shrink: 0;
+  }
+  .row-name {
+    font-size: 13px;
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .row-val {
+    font-family: var(--mono);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-secondary);
+    white-space: nowrap;
+  }
+  .site-row.active .row-val {
+    color: var(--text-primary);
+  }
+
+  .summary-text {
+    font-size: 13px;
+    line-height: 20px;
+    color: var(--text-secondary);
+    margin: 0 0 12px 0;
+  }
+  .meta-grid {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    row-gap: 4px;
+    column-gap: 12px;
+    font-size: 12px;
+    line-height: 16px;
+  }
+  .meta-k {
+    color: var(--text-muted);
+  }
+  .meta-v {
+    font-family: var(--mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--text-primary);
+    text-align: right;
+  }
+
+  .layer-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 32px;
+    font-size: 13px;
+    color: var(--text-secondary);
+  }
+  .layer-row label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    color: var(--text-primary);
+  }
+  .layer-row input[type="checkbox"] {
+    accent-color: #ededed;
+    width: 14px;
+    height: 14px;
+    margin: 0;
+    cursor: pointer;
+  }
+  .layer-meta {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .opacity-wrap {
+    margin-top: 8px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .opacity-wrap input[type="range"] {
+    flex: 1;
+    accent-color: #ededed;
+    height: 4px;
+    cursor: pointer;
+  }
+
+  .cbar-wrap {
+    margin-top: 12px;
+  }
+  .cbar {
+    height: 8px;
+    border-radius: 4px;
+    background: linear-gradient(90deg, #67001f 0%, #b2182b 16%, #d6604d 32%, #f4a582 42%, #f7f7f7 50%, #92c5de 58%, #4393c3 68%, #2166ac 84%, #053061 100%);
+    border: 1px solid var(--hairline);
+  }
+  .cbar-ticks {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 4px;
+    font-family: var(--mono);
+    font-size: 12px;
+    line-height: 16px;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .seg {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+    background: var(--bg-surface);
+    padding: 4px;
+    border-radius: 8px;
+    border: 1px solid var(--hairline);
+    margin-top: 12px;
+  }
+  .seg-btn {
+    height: 28px;
+    border: none;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--text-muted);
+    font-family: var(--sans);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background-color 150ms var(--ease), color 150ms var(--ease);
+  }
+  .seg-btn.active {
+    background: var(--bg-active);
+    color: var(--text-primary);
+  }
+
+  .legend-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 12px;
+    line-height: 16px;
+    color: var(--text-secondary);
+  }
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .rail-foot {
+    margin-top: auto;
+    padding: 12px 16px;
+    border-top: 1px solid var(--hairline);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    line-height: 16px;
+    color: var(--text-muted);
+  }
+  .rail-foot a {
+    color: var(--text-secondary);
+    text-decoration: none;
+    transition: color 150ms var(--ease);
+  }
+  .rail-foot a:hover {
+    color: var(--text-primary);
+  }
+
+  .stage {
+    position: relative;
+    flex: 1;
+    height: 100%;
+    background: #0b0c0e;
+  }
+  #map {
+    height: 100%;
+    width: 100%;
+  }
+
+  .open-rail-btn {
+    position: absolute;
+    top: 16px;
+    left: 16px;
+    z-index: 1000;
+    height: 32px;
+    padding: 0 12px;
+    border-radius: 8px;
+    border: 1px solid var(--hairline-strong);
+    background: var(--bg-rail);
+    color: var(--text-primary);
+    font-family: var(--sans);
+    font-size: 13px;
+    font-weight: 500;
+    display: none;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    transition: background-color 150ms var(--ease);
+  }
+  .open-rail-btn:hover {
+    background: var(--bg-active);
+  }
+  .open-rail-btn.visible {
+    display: inline-flex;
+  }
+
+  /* Dark graphite Leaflet overrides */
+  .leaflet-bar {
+    border: 1px solid var(--hairline-strong) !important;
+    border-radius: 8px !important;
+    overflow: hidden;
+    box-shadow: none !important;
+  }
+  .leaflet-bar a {
+    background: var(--bg-rail) !important;
+    color: var(--text-primary) !important;
+    border-bottom: 1px solid var(--hairline) !important;
+    width: 32px !important;
+    height: 32px !important;
+    line-height: 32px !important;
+    font-size: 15px !important;
+  }
+  .leaflet-bar a:hover {
+    background: var(--bg-active) !important;
+  }
+  .leaflet-control-attribution {
+    background: rgba(15, 15, 16, 0.82) !important;
+    color: var(--text-muted) !important;
+    font-size: 11px !important;
+  }
+  .leaflet-control-attribution a {
+    color: var(--text-secondary) !important;
+  }
+  .leaflet-popup-content-wrapper {
+    background: var(--bg-surface);
+    color: var(--text-primary);
+    border: 1px solid var(--hairline-strong);
+    border-radius: 12px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    padding: 0;
+  }
+  .leaflet-popup-tip {
+    background: var(--bg-surface);
+    border: 1px solid var(--hairline-strong);
+  }
+  .leaflet-popup-content {
+    margin: 14px 16px;
+    font-family: var(--sans);
+  }
+  .leaflet-container a.leaflet-popup-close-button {
+    color: var(--text-muted);
+    padding: 8px 10px 0 0;
+  }
+  .leaflet-container a.leaflet-popup-close-button:hover {
+    color: var(--text-primary);
+  }
+
+  .pop-wrap {
+    min-width: 248px;
+    max-width: 280px;
+  }
+  .pop-title {
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 18px;
+    color: var(--text-primary);
+  }
+  .pop-sub {
+    font-size: 12px;
+    line-height: 16px;
+    color: var(--text-muted);
+    margin-top: 2px;
+    margin-bottom: 10px;
+  }
+  .pop-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--text-primary);
+    margin-bottom: 10px;
+  }
+  .pop-table {
+    width: 100%;
+    border-collapse: collapse;
+    border-top: 1px solid var(--hairline);
+  }
+  .pop-table td {
+    padding: 5px 0;
+    font-size: 12px;
+    line-height: 16px;
+    border-bottom: 1px solid var(--hairline);
+  }
+  .pop-table td:first-child {
+    color: var(--text-muted);
+  }
+  .pop-table td:last-child {
+    font-family: var(--mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--text-primary);
+    text-align: right;
+  }
+
+  .pin-label {
+    background: var(--bg-rail);
+    color: var(--text-primary);
+    border: 1px solid var(--hairline-strong);
+    border-radius: 6px;
+    padding: 4px 8px;
+    font-family: var(--sans);
+    font-size: 12px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  @media (max-width: 720px) {
+    .rail {
+      position: absolute;
+      top: 0; left: 0; bottom: 0;
+      width: 280px;
+      box-shadow: 8px 0 32px rgba(0, 0, 0, 0.55);
+    }
   }
 </style>
 </head>
 <body>
-<div id="map"></div>
+<div class="shell">
+  <aside class="rail" id="rail">
+    <div class="rail-head">
+      <div>
+        <div class="brand">KZ-GeoInSAR</div>
+        <div class="brand-sub">Central Asia dam &amp; tailings InSAR</div>
+      </div>
+      <button class="icon-btn" onclick="setRailOpen(false)" title="Hide panel" aria-label="Hide panel">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+      </button>
+    </div>
 
-<div class="hud" id="hud">
-  <div class="hud-header">
-    <div>
-      <div class="hud-title">KZ-GeoInSAR — Satellite Dam &amp; Tailings Screening</div>
-      <div class="hud-sub">
-        Multi-sensor <strong>Sentinel-1 (2D SBAS)</strong> + <strong>2026 NISAR L-band</strong> + <strong>Sentinel-2</strong> deformation audit across 4 Central Asian dams &amp; mines. Click a site below, then click any polygon for exact metrics.
+    <div class="section">
+      <div class="section-label">Sites</div>
+      <div class="site-list" id="siteList"></div>
+    </div>
+
+    <div class="section">
+      <div class="section-label">Selected site</div>
+      <p class="summary-text" id="siteSummary"></p>
+      <div class="meta-grid" id="siteMeta"></div>
+    </div>
+
+    <div class="section">
+      <div class="section-label">Layers</div>
+      <div class="layer-row">
+        <label><input type="checkbox" id="chkVel" checked onchange="toggleVelocityLayer()"/>InSAR velocity</label>
+        <span class="layer-meta" id="velLayerState">QC masked</span>
+      </div>
+      <div class="opacity-wrap" id="opacityWrap">
+        <span class="layer-meta">Opacity</span>
+        <input type="range" id="velOpacity" min="0" max="100" value="82" oninput="updateVelocityOpacity(this.value)"/>
+        <span class="layer-meta" id="velOpacityVal">82%</span>
+      </div>
+      <div class="cbar-wrap" id="cbarWrap">
+        <div class="cbar"></div>
+        <div class="cbar-ticks">
+          <span id="cbarMin">&minus;25</span>
+          <span>0 mm/yr</span>
+          <span id="cbarMax">+25</span>
+        </div>
+      </div>
+      <div class="layer-row" style="margin-top:8px;">
+        <label><input type="checkbox" id="chkOutlines" checked onchange="toggleOutlines()"/>Zone outlines</label>
+        <span class="layer-meta">1.5px dry</span>
+      </div>
+      <div class="seg" role="group" aria-label="Basemap">
+        <button class="seg-btn active" id="bm-sat" onclick="setBasemap('sat')">Satellite</button>
+        <button class="seg-btn" id="bm-osm" onclick="setBasemap('osm')">Light map</button>
       </div>
     </div>
-    <button class="collapse-btn" id="toggleHudBtn" onclick="toggleHud()">Hide</button>
-  </div>
 
-  <div id="hudBody">
-    <div class="site-grid">
-      <button class="site-btn active" id="btn-sardoba" onclick="focusSite('sardoba')">
-        <span class="s-name">1. Sardoba Dam (UZ)</span>
-        <span class="s-meta"><span class="badge b-red">CREEP</span>−21.3 mm/yr Up (2018–20)</span>
-      </button>
-      <button class="site-btn" id="btn-shardara" onclick="focusSite('shardara')">
-        <span class="s-name">2. Shardara Mega-Dam</span>
-        <span class="s-meta"><span class="badge b-green">STABLE</span>−0.9 mm/yr LOS (2025–26)</span>
-      </button>
-      <button class="site-btn" id="btn-aktogay" onclick="focusSite('aktogay')">
-        <span class="s-name">3. Aktogay Mine &amp; TSF</span>
-        <span class="s-meta"><span class="badge b-orange">ACTIVE</span>−19.7 mm/yr Up + NISAR</span>
-      </button>
-      <button class="site-btn" id="btn-kostanay" onclick="focusSite('kostanay')">
-        <span class="s-name">4. Kostanay SSGPO</span>
-        <span class="s-meta"><span class="badge b-blue">STABLE</span>1D + NISAR 2D (2025–26)</span>
-      </button>
-      <button class="site-btn overview" id="btn-overview" onclick="focusSite('overview')">
-        <span class="s-name">View All 4 Sites (Kazakhstan &amp; Uzbekistan Overview)</span>
-      </button>
+    <div class="section">
+      <div class="section-label">Attribution</div>
+      <div class="legend-list">
+        <div class="legend-item"><span class="dot" style="background:#e5484d"></span>Silent geotechnical creep</div>
+        <div class="legend-item"><span class="dot" style="background:#e07a38"></span>Active earthworks / tailings</div>
+        <div class="legend-item"><span class="dot" style="background:#4da3d4"></span>Stable hydro-elastic</div>
+        <div class="legend-item"><span class="dot" style="background:#4cc38a"></span>Stable below site 2&sigma;</div>
+        <div class="legend-item"><span class="dot" style="background:#85858b"></span>Inconclusive QC</div>
+      </div>
     </div>
 
-    <div class="brief-box" id="siteBrief"></div>
-
-    <div class="hud-footer">
-      <span>Screening tool · Not a structural safety certification</span>
-      <a href="https://github.com/knspvd98/kz-geohazard-insar" target="_blank" rel="noopener">GitHub &amp; Paper Data &rarr;</a>
+    <div class="rail-foot">
+      <span>Screening only</span>
+      <a href="https://github.com/knspvd98/kz-geohazard-insar" target="_blank" rel="noopener">GitHub</a>
     </div>
-  </div>
-</div>
+  </aside>
 
-<div class="legend">
-  <div class="legend-title">Polygon Attribution</div>
-  <div><span class="dot" style="background:#dc2626"></span>Silent Geotechnical Creep</div>
-  <div><span class="dot" style="background:#f97316"></span>Active Earthworks / Tailings</div>
-  <div><span class="dot" style="background:#0284c7"></span>Stable (Hydro-Elastic / Ref)</div>
-  <div><span class="dot" style="background:#16a34a"></span>Stable (&lt; 2&sigma; Site Noise Floor)</div>
-  <div><span class="dot" style="background:#64748b"></span>Inconclusive QC (Wet / Low Coh)</div>
+  <main class="stage">
+    <button class="open-rail-btn" id="openRailBtn" onclick="setRailOpen(true)">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+      <span>Sites</span>
+    </button>
+    <div id="map"></div>
+  </main>
 </div>
 
 <script>
+const SITES = {"sardoba": {"site_id": "sardoba_breach_2020", "short_name": "Sardoba Dam", "region": "Syrdarya, UZ", "span": "Nov 2018 – Apr 2020", "sensor": "S1 2D (ASC + DESC)", "center": [40.352, 68.436], "zoom": 13, "status_color": "#e5484d", "headline_vel": "−18.4", "vel_mode": "1D LOS", "limit_2s": 10.76, "summary": "Northern breach wall subsided persistently before the May 1, 2020 failure with no Sentinel-2 surface change. Eastern reservoir dike lies outside the Sentinel-1 DESC swath.", "overlay": null}, "shardara": {"site_id": "shardara_dam", "short_name": "Shardara Dam", "region": "Turkestan, KZ", "span": "Apr 2025 – Dec 2026", "sensor": "S1 2D + OPERA L4", "center": [41.254, 67.945], "zoom": 13, "status_color": "#4cc38a", "headline_vel": "−0.9", "vel_mode": "1D LOS", "limit_2s": 6.61, "summary": "5.3 km main embankment stays below the site 2σ noise floor with zero irreversible creep. OPERA tropospheric correction reduced velocity noise 2.1× vs empirical height correlation.", "overlay": null}, "aktogay": {"site_id": "aktogay_mine", "short_name": "Aktogay Mine & TSF", "region": "Abai, KZ", "span": "May 2025 – Dec 2026", "sensor": "S1 2D + NISAR 2026", "center": [46.906, 79.898], "zoom": 13, "status_color": "#e07a38", "headline_vel": "−17.0", "vel_mode": "1D LOS", "limit_2s": 1.37, "summary": "Active tailings dam consolidation accompanied by strong Sentinel-2 surface change. Cross-validated against early 2026 NISAR L-band interferograms over Jul – Nov 2026.", "overlay": null}, "kostanay": {"site_id": "kostanay_ssgpo_karatomar", "short_name": "Kostanay SSGPO", "region": "Kostanay, KZ", "span": "Apr 2025 – Dec 2026", "sensor": "S1 1D + NISAR 2026", "center": [53.032, 63.232], "zoom": 13, "status_color": "#4da3d4", "headline_vel": "+0.5", "vel_mode": "1D LOS", "limit_2s": 12.01, "summary": "Harsh-winter stress test covering SSGPO tailings Cell #1 and Karatomar reservoir dam. Dry embankments remain within 2σ; wet tailings pond interior is flagged inconclusive QC.", "overlay": null}};
+const GEOJSON = {"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {"site_key": "sardoba", "site_id": "sardoba_breach_2020", "site_name": "Sardoba Dam", "zone_id": "sardoba_north_dam", "zone_name": "Sardoba Northern Embankment (PK 6–10 breach wall)", "role": "Dam crest", "status": "SILENT_GEOTECHNICAL_CREEP", "status_label": "Silent creep", "color": "#e5484d", "n_px": 450, "pct_ntri0": null, "vel_rel": -18.39, "vel_up": null, "vel_ew": null, "ci_lo": null, "ci_hi": null, "limit_2s": 10.76, "opt_z": -0.09, "r_hydro": -0.052}, "geometry": {"type": "Polygon", "coordinates": [[[68.4216, 40.360585], [68.4576, 40.360585], [68.4576, 40.359954], [68.4216, 40.359954], [68.4216, 40.3599], [68.4216, 40.360585]]]}}, {"type": "Feature", "properties": {"site_key": "sardoba", "site_id": "sardoba_breach_2020", "site_name": "Sardoba Dam", "zone_id": "sardoba_west_dam", "zone_name": "Sardoba Western Embankment (N–S & SW arm)", "role": "Dam crest", "status": "STABLE_BELOW_2SIGMA", "status_label": "Stable (< 2σ)", "color": "#4cc38a", "n_px": 637, "pct_ntri0": null, "vel_rel": -8.57, "vel_up": null, "vel_ew": null, "ci_lo": null, "ci_hi": null, "limit_2s": 10.76, "opt_z": -0.09, "r_hydro": -0.14}, "geometry": {"type": "Polygon", "coordinates": [[[68.420505, 40.333527], [68.420505, 40.3599], [68.4214, 40.3599], [68.421329, 40.3599], [68.421329, 40.333778], [68.438349, 40.320063], [68.437751, 40.319629], [68.420505, 40.333527]]]}}, {"type": "Feature", "properties": {"site_key": "sardoba", "site_id": "sardoba_breach_2020", "site_name": "Sardoba Dam", "zone_id": "sardoba_urban_south", "zone_name": "Urban Reference South", "role": "Urban reference", "status": "STABLE_BELOW_2SIGMA", "status_label": "Stable (< 2σ)", "color": "#4cc38a", "n_px": 1120, "pct_ntri0": null, "vel_rel": 0.05, "vel_up": null, "vel_ew": null, "ci_lo": null, "ci_hi": null, "limit_2s": 10.76, "opt_z": -0.33, "r_hydro": -0.049}, "geometry": {"type": "Polygon", "coordinates": [[[68.408, 40.2965], [68.4245, 40.2965], [68.4245, 40.308], [68.408, 40.308], [68.408, 40.2965]]]}}, {"type": "Feature", "properties": {"site_key": "sardoba", "site_id": "sardoba_breach_2020", "site_name": "Sardoba Dam", "zone_id": "sardoba_dry_ctrl_west", "zone_name": "Dry Steppe Placebo Control West", "role": "Natural control", "status": "STABLE_BELOW_2SIGMA", "status_label": "Stable (< 2σ)", "color": "#4cc38a", "n_px": 1620, "pct_ntri0": null, "vel_rel": -0.27, "vel_up": null, "vel_ew": null, "ci_lo": null, "ci_hi": null, "limit_2s": 10.76, "opt_z": 0.18, "r_hydro": -0.376}, "geometry": {"type": "Polygon", "coordinates": [[[68.392, 40.34], [68.414, 40.34], [68.414, 40.354], [68.392, 40.354], [68.392, 40.34]]]}}, {"type": "Feature", "properties": {"site_key": "sardoba", "site_id": "sardoba_breach_2020", "site_name": "Sardoba Dam", "zone_id": "sardoba_ag_fields", "zone_name": "Irrigated Cropland Control West", "role": "Cropland control", "status": "STABLE_BELOW_2SIGMA", "status_label": "Stable (< 2σ)", "color": "#4cc38a", "n_px": 7891, "pct_ntri0": null, "vel_rel": -4.76, "vel_up": null, "vel_ew": null, "ci_lo": null, "ci_hi": null, "limit_2s": 10.76, "opt_z": 0.29, "r_hydro": 0.324}, "geometry": {"type": "Polygon", "coordinates": [[[68.345, 40.3], [68.395, 40.3], [68.395, 40.335], [68.345, 40.335], [68.345, 40.3]]]}}, {"type": "Feature", "properties": {"site_key": "shardara", "site_id": "shardara_dam", "site_name": "Shardara Dam", "zone_id": "shardara_main_dam", "zone_name": "Shardara Main Embankment (5.3 km)", "role": "Dam crest", "status": "STABLE_BELOW_2SIGMA", "status_label": "Stable (< 2σ)", "color": "#4cc38a", "n_px": 621, "pct_ntri0": null, "vel_rel": -0.89, "vel_up": null, "vel_ew": null, "ci_lo": null, "ci_hi": null, "limit_2s": 6.61, "opt_z": -0.26, "r_hydro": 0.073}, "geometry": {"type": "Polygon", "coordinates": [[[67.913775, 41.252527], [67.924678, 41.251026], [67.940184, 41.248825], [67.959856, 41.245944], [67.96121, 41.246024], [67.962857, 41.246717], [67.964951, 41.247955], [67.96611, 41.248824], [67.966733, 41.248351], [67.965537, 41.247454], [67.963347, 41.24616], [67.961472, 41.245371], [67.959805, 41.245273], [67.940018, 41.248171], [67.924517, 41.250371], [67.913617, 41.251871], [67.913775, 41.252527]]]}}, {"type": "Feature", "properties": {"site_key": "shardara", "site_id": "shardara_dam", "site_name": "Shardara Dam", "zone_id": "shardara_urban_ctrl", "zone_name": "Shardara Town Urban Reference", "role": "Urban reference", "status": "STABLE_BELOW_2SIGMA", "status_label": "Stable (< 2σ)", "color": "#4cc38a", "n_px": 3604, "pct_ntri0": null, "vel_rel": 0.11, "vel_up": null, "vel_ew": null, "ci_lo": null, "ci_hi": null, "limit_2s": 6.61, "opt_z": 0.51, "r_hydro": -0.155}, "geometry": {"type": "Polygon", "coordinates": [[[67.975, 41.256], [68.005, 41.256], [68.005, 41.278], [67.975, 41.278], [67.975, 41.256]]]}}, {"type": "Feature", "properties": {"site_key": "shardara", "site_id": "shardara_dam", "site_name": "Shardara Dam", "zone_id": "shardara_natural_ctrl", "zone_name": "Dry Steppe Placebo Control East", "role": "Natural control", "status": "STABLE_BELOW_2SIGMA", "status_label": "Stable (< 2σ)", "color": "#4cc38a", "n_px": 3221, "pct_ntri0": null, "vel_rel": 0.59, "vel_up": null, "vel_ew": null, "ci_lo": null, "ci_hi": null, "limit_2s": 6.61, "opt_z": 0.73, "r_hydro": 0.085}, "geometry": {"type": "Polygon", "coordinates": [[[68.015, 41.268], [68.045, 41.268], [68.045, 41.288], [68.015, 41.288], [68.015, 41.268]]]}}, {"type": "Feature", "properties": {"site_key": "shardara", "site_id": "shardara_dam", "site_name": "Shardara Dam", "zone_id": "shardara_ag_west", "zone_name": "Kyzylkum Canal Cropland Control", "role": "Cropland control", "status": "STABLE_BELOW_2SIGMA", "status_label": "Stable (< 2σ)", "color": "#4cc38a", "n_px": 1912, "pct_ntri0": null, "vel_rel": -2.67, "vel_up": null, "vel_ew": null, "ci_lo": null, "ci_hi": null, "limit_2s": 6.61, "opt_z": 1.19, "r_hydro": 0.001}, "geometry": {"type": "Polygon", "coordinates": [[[67.91, 41.265], [67.926, 41.265], [67.926, 41.292], [67.91, 41.292], [67.91, 41.265]]]}}, {"type": "Feature", "properties": {"site_key": "aktogay", "site_id": "aktogay_mine", "site_name": "Aktogay Mine & TSF", "zone_id": "aktogay_tsf_dam", "zone_name": "Aktogay TSF Rockfill Containment Dam", "role": "Dam crest", "status": "ACTIVE_EARTHWORKS_OR_MINING", "status_label": "Active earthworks", "color": "#e07a38", "n_px": 410, "pct_ntri0": null, "vel_rel": -16.97, "vel_up": null, "vel_ew": null, "ci_lo": null, "ci_hi": null, "limit_2s": 1.37, "opt_z": 6.0, "r_hydro": null}, "geometry": {"type": "Polygon", "coordinates": [[[79.8439, 46.918], [79.8442, 46.9124], [79.8464, 46.9068], [79.8512, 46.9012], [79.8592, 46.8958], [79.8664, 46.8924], [79.8765, 46.8902], [79.8888, 46.8887], [79.903, 46.8907], [79.9155, 46.8933], [79.93, 46.8962], [79.9415, 46.899], [79.9495, 46.9038], [79.950123, 46.903312], [79.941987, 46.898431], [79.930291, 46.895583], [79.91577, 46.892679], [79.903233, 46.890071], [79.888813, 46.88804], [79.876273, 46.88957], [79.86598, 46.891812], [79.858596, 46.895299], [79.850448, 46.900798], [79.84552, 46.906547], [79.843259, 46.912303], [79.842955, 46.917976], [79.8439, 46.918]]]}}, {"type": "Feature", "properties": {"site_key": "aktogay", "site_id": "aktogay_mine", "site_name": "Aktogay Mine & TSF", "zone_id": "aktogay_tsf_beach", "zone_name": "Aktogay TSF Tailings Basin", "role": "Tailings basin", "status": "ACTIVE_EARTHWORKS_OR_MINING", "status_label": "Active earthworks", "color": "#e07a38", "n_px": 1109, "pct_ntri0": null, "vel_rel": -3.55, "vel_up": null, "vel_ew": null, "ci_lo": null, "ci_hi": null, "limit_2s": 1.37, "opt_z": 6.0, "r_hydro": null}, "geometry": {"type": "Polygon", "coordinates": [[[79.8452, 46.9132], [79.8505, 46.9145], [79.8528, 46.9162], [79.8555, 46.9132], [79.862, 46.9136], [79.8675, 46.9148], [79.876, 46.9152], [79.892, 46.9175], [79.908, 46.9195], [79.9225, 46.9192], [79.9285, 46.9165], [79.9355, 46.9115], [79.9445, 46.9048], [79.9405, 46.8998], [79.929, 46.8966], [79.9148, 46.8932], [79.9022, 46.8913], [79.8888, 46.8897], [79.8765, 46.8913], [79.867, 46.8935], [79.8606, 46.8968], [79.8528, 46.902], [79.8476, 46.9074], [79.8452, 46.9132]]]}}, {"type": "Feature", "properties": {"site_key": "aktogay", "site_id": "aktogay_mine", "site_name": "Aktogay Mine & TSF", "zone_id": "aktogay_open_pit", "zone_name": "Aktogay Copper Open Pit", "role": "Open-pit mine", "status": "STABLE_BELOW_2SIGMA", "status_label": "Stable (< 2σ)", "color": "#4cc38a", "n_px": 4192, "pct_ntri0": null, "vel_rel": -1.81, "vel_up": null, "vel_ew": null, "ci_lo": null, "ci_hi": null, "limit_2s": 1.37, "opt_z": 1.43, "r_hydro": null}, "geometry": {"type": "Polygon", "coordinates": [[[79.955, 46.958], [79.998, 46.958], [79.998, 46.984], [79.955, 46.984], [79.955, 46.958]]]}}, {"type": "Feature", "properties": {"site_key": "aktogay", "site_id": "aktogay_mine", "site_name": "Aktogay Mine & TSF", "zone_id": "aktogay_plant_ctrl", "zone_name": "Concentrator Plant Reference", "role": "Urban reference", "status": "STABLE_BELOW_2SIGMA", "status_label": "Stable (< 2σ)", "color": "#4cc38a", "n_px": 2366, "pct_ntri0": null, "vel_rel": 0.04, "vel_up": null, "vel_ew": null, "ci_lo": null, "ci_hi": null, "limit_2s": 1.37, "opt_z": 0.65, "r_hydro": null}, "geometry": {"type": "Polygon", "coordinates": [[[79.925, 46.943], [79.953, 46.943], [79.953, 46.959], [79.925, 46.959], [79.925, 46.943]]]}}, {"type": "Feature", "properties": {"site_key": "aktogay", "site_id": "aktogay_mine", "site_name": "Aktogay Mine & TSF", "zone_id": "aktogay_natural_ctrl", "zone_name": "Semi-Arid Steppe Control NW", "role": "Natural control", "status": "STABLE_BELOW_2SIGMA", "status_label": "Stable (< 2σ)", "color": "#4cc38a", "n_px": 10463, "pct_ntri0": null, "vel_rel": 1.69, "vel_up": null, "vel_ew": null, "ci_lo": null, "ci_hi": null, "limit_2s": 1.37, "opt_z": -0.17, "r_hydro": null}, "geometry": {"type": "Polygon", "coordinates": [[[79.86, 47.015], [79.92, 47.015], [79.92, 47.048], [79.86, 47.048], [79.86, 47.015]]]}}, {"type": "Feature", "properties": {"site_key": "kostanay", "site_id": "kostanay_ssgpo_karatomar", "site_name": "Kostanay SSGPO", "zone_id": "ssgpo_crest", "zone_name": "SSGPO Tailings Crest (Cell #1)", "role": "Dam crest", "status": "STABLE_BELOW_2SIGMA", "status_label": "Stable (< 2σ)", "color": "#4cc38a", "n_px": 665, "pct_ntri0": null, "vel_rel": 0.46, "vel_up": null, "vel_ew": null, "ci_lo": null, "ci_hi": null, "limit_2s": 12.01, "opt_z": 1.82, "r_hydro": -0.22}, "geometry": {"type": "Polygon", "coordinates": [[[63.271023, 53.040266], [63.272274, 53.027234], [63.230079, 53.026931], [63.206693, 53.02197], [63.196542, 53.032942], [63.197174, 53.03705], [63.206364, 53.040871], [63.271023, 53.040266]], [[63.2069, 53.0223], [63.23, 53.0272], [63.2718, 53.0275], [63.2706, 53.04], [63.2065, 53.0406], [63.1976, 53.0369], [63.197, 53.033], [63.2069, 53.0223]]]}}, {"type": "Feature", "properties": {"site_key": "kostanay", "site_id": "kostanay_ssgpo_karatomar", "site_name": "Kostanay SSGPO", "zone_id": "ssgpo_slope", "zone_name": "SSGPO Downstream Slope (Cell #1)", "role": "Downstream slope", "status": "STABLE_BELOW_2SIGMA", "status_label": "Stable (< 2σ)", "color": "#4cc38a", "n_px": 729, "pct_ntri0": null, "vel_rel": -0.9, "vel_up": null, "vel_ew": null, "ci_lo": null, "ci_hi": null, "limit_2s": 12.01, "opt_z": 1.61, "r_hydro": -0.216}, "geometry": {"type": "Polygon", "coordinates": [[[63.271516, 53.040576], [63.2728, 53.027196], [63.2728, 53.026923], [63.230171, 53.026617], [63.206451, 53.021585], [63.196007, 53.032874], [63.196677, 53.037226], [63.206205, 53.041187], [63.271516, 53.040576]], [[63.206693, 53.02197], [63.230079, 53.026931], [63.272274, 53.027234], [63.271023, 53.040266], [63.206364, 53.040871], [63.197174, 53.03705], [63.196542, 53.032942], [63.206693, 53.02197]]]}}, {"type": "Feature", "properties": {"site_key": "kostanay", "site_id": "kostanay_ssgpo_karatomar", "site_name": "Kostanay SSGPO", "zone_id": "ssgpo_toe", "zone_name": "SSGPO Embankment Toe (Cell #1)", "role": "Embankment toe", "status": "STABLE_BELOW_2SIGMA", "status_label": "Stable (< 2σ)", "color": "#4cc38a", "n_px": 757, "pct_ntri0": null, "vel_rel": -1.07, "vel_up": null, "vel_ew": null, "ci_lo": null, "ci_hi": null, "limit_2s": 12.01, "opt_z": 0.74, "r_hydro": -0.132}, "geometry": {"type": "Polygon", "coordinates": [[[63.271939, 53.040841], [63.2728, 53.031865], [63.2728, 53.027196], [63.271516, 53.040576], [63.206205, 53.041187], [63.196677, 53.037226], [63.196007, 53.032874], [63.206451, 53.021585], [63.230171, 53.026617], [63.2728, 53.026923], [63.2728, 53.026653], [63.23025, 53.026348], [63.206244, 53.021256], [63.195549, 53.032815], [63.19625, 53.037376], [63.206068, 53.041458], [63.271939, 53.040841]]]}}, {"type": "Feature", "properties": {"site_key": "kostanay", "site_id": "kostanay_ssgpo_karatomar", "site_name": "Kostanay SSGPO", "zone_id": "ssgpo_beach_pond", "zone_name": "SSGPO Wet Beach & Pond Interior", "role": "Tailings basin", "status": "INCONCLUSIVE_QC", "status_label": "Inconclusive QC", "color": "#85858b", "n_px": 646, "pct_ntri0": null, "vel_rel": -19.86, "vel_up": null, "vel_ew": null, "ci_lo": null, "ci_hi": null, "limit_2s": 12.01, "opt_z": 2.57, "r_hydro": -0.238}, "geometry": {"type": "Polygon", "coordinates": [[[63.198239, 53.036674], [63.206704, 53.040194], [63.269966, 53.039602], [63.27109, 53.0279], [63.229882, 53.027604], [63.207211, 53.022795], [63.197687, 53.033088], [63.198239, 53.036674]]]}}, {"type": "Feature", "properties": {"site_key": "kostanay", "site_id": "kostanay_ssgpo_karatomar", "site_name": "Kostanay SSGPO", "zone_id": "karatomarskoe_dam", "zone_name": "Karatomar Reservoir Dam (Tobol River)", "role": "Water dam", "status": "STABLE_HYDRO_ELASTIC", "status_label": "Hydro-elastic", "color": "#4da3d4", "n_px": 130, "pct_ntri0": null, "vel_rel": 0.02, "vel_up": null, "vel_ew": null, "ci_lo": null, "ci_hi": null, "limit_2s": 12.01, "opt_z": 0.22, "r_hydro": -0.574}, "geometry": {"type": "Polygon", "coordinates": [[[63.0442, 52.9122], [63.0522, 52.9088], [63.0596, 52.9052], [63.061, 52.9068], [63.0534, 52.9105], [63.0454, 52.9138], [63.0442, 52.9122]]]}}, {"type": "Feature", "properties": {"site_key": "kostanay", "site_id": "kostanay_ssgpo_karatomar", "site_name": "Kostanay SSGPO", "zone_id": "ctrl_stable_north", "zone_name": "Steppe Placebo Control North", "role": "Natural control", "status": "STABLE_BELOW_2SIGMA", "status_label": "Stable (< 2σ)", "color": "#4cc38a", "n_px": 735, "pct_ntri0": null, "vel_rel": 1.41, "vel_up": null, "vel_ew": null, "ci_lo": null, "ci_hi": null, "limit_2s": 12.01, "opt_z": 0.63, "r_hydro": 0.274}, "geometry": {"type": "Polygon", "coordinates": [[[63.225, 53.072], [63.245, 53.072], [63.245, 53.082], [63.225, 53.082], [63.225, 53.072]]]}}, {"type": "Feature", "properties": {"site_key": "kostanay", "site_id": "kostanay_ssgpo_karatomar", "site_name": "Kostanay SSGPO", "zone_id": "ctrl_stable_east", "zone_name": "Dry Ground Control East", "role": "Natural control", "status": "STABLE_BELOW_2SIGMA", "status_label": "Stable (< 2σ)", "color": "#4cc38a", "n_px": 388, "pct_ntri0": null, "vel_rel": -0.37, "vel_up": null, "vel_ew": null, "ci_lo": null, "ci_hi": null, "limit_2s": 12.01, "opt_z": 0.55, "r_hydro": 0.178}, "geometry": {"type": "Polygon", "coordinates": [[[63.345, 53.03], [63.365, 53.03], [63.365, 53.04], [63.345, 53.04], [63.345, 53.03]]]}}, {"type": "Feature", "properties": {"site_key": "kostanay", "site_id": "kostanay_ssgpo_karatomar", "site_name": "Kostanay SSGPO", "zone_id": "ctrl_rudny_urban", "zone_name": "Rudny Urban Reference", "role": "Urban reference", "status": "STABLE_BELOW_2SIGMA", "status_label": "Stable (< 2σ)", "color": "#4cc38a", "n_px": 734, "pct_ntri0": null, "vel_rel": -0.03, "vel_up": null, "vel_ew": null, "ci_lo": null, "ci_hi": null, "limit_2s": 12.01, "opt_z": -0.06, "r_hydro": 0.457}, "geometry": {"type": "Polygon", "coordinates": [[[63.1205, 52.959], [63.1475, 52.959], [63.1475, 52.9648], [63.1205, 52.9648], [63.1205, 52.959]]]}}]};
+
 const esriSat = L.tileLayer(
   'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-  { attribution: 'Imagery &copy; Esri, Maxar, Earthstar Geographics', maxZoom: 18 }
+  { attribution: 'Esri, Maxar', maxZoom: 18 }
 );
 const esriLabels = L.tileLayer(
   'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
-  { attribution: 'Labels &copy; Esri', maxZoom: 18, opacity: 0.9 }
+  { attribution: '', maxZoom: 18, opacity: 0.78 }
 );
-const satWithLabels = L.layerGroup([esriSat, esriLabels]);
-
-const osmLight = L.tileLayer(
+const satLayer = L.layerGroup([esriSat, esriLabels]);
+const osmLayer = L.tileLayer(
   'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-  { attribution: '&copy; OpenStreetMap contributors', maxZoom: 19 }
-);
-
-const esriTopo = L.tileLayer(
-  'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
-  { attribution: 'Tiles &copy; Esri World Topo Map', maxZoom: 18 }
+  { attribution: '&copy; OpenStreetMap', maxZoom: 19 }
 );
 
 const map = L.map('map', {
-  center: [40.345, 68.425],
-  zoom: 13,
-  layers: [satWithLabels]
+  center: SITES.sardoba.center,
+  zoom: SITES.sardoba.zoom,
+  zoomControl: false,
+  layers: [satLayer]
+});
+L.control.zoom({ position: 'topright' }).addTo(map);
+
+// Render site navigation rows on strict 4px grid
+const siteListEl = document.getElementById('siteList');
+Object.entries(SITES).forEach(([key, s]) => {
+  const btn = document.createElement('button');
+  btn.className = 'site-row' + (key === 'sardoba' ? ' active' : '');
+  btn.id = 'row-' + key;
+  btn.onclick = () => selectSite(key);
+  btn.innerHTML = `<span class="dot" style="background:${s.status_color}"></span>`
+    + `<span class="row-name">${s.short_name}</span>`
+    + `<span class="row-val">${s.headline_vel} mm/yr</span>`;
+  siteListEl.appendChild(btn);
 });
 
-L.control.layers(
-  {
-    'Satellite + Labels (Esri)': satWithLabels,
-    'Satellite Clean (Esri)': esriSat,
-    'Light Map (OpenStreetMap)': osmLight,
-    'Topographic (Esri)': esriTopo
-  },
-  null,
-  { position: 'topright' }
-).addTo(map);
+const ovBtn = document.createElement('button');
+ovBtn.className = 'site-row overview';
+ovBtn.id = 'row-overview';
+ovBtn.onclick = () => selectOverview();
+ovBtn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>`
+  + `<span class="row-name" style="font-weight:400;">All four sites</span>`;
+siteListEl.appendChild(ovBtn);
 
-const SITES_META = {
-  sardoba: {
-    center: [40.345, 68.425], zoom: 13, color: '#dc2626',
-    brief: '<strong>Sardoba Reservoir Dam (Pre-Breach Benchmark, Nov 2018 – Apr 2020):</strong> Northern breach wall subsided persistently at <strong>&minus;21.3 mm/yr vertical</strong> (&minus;18.4 mm/yr DESC LOS; HST irreversible creep &Delta;R&sup2;<sub>Time</sub> = 0.895) with zero Sentinel-2 surface change (z = &minus;0.09). Causal CUSUM flagged the wall 13.5 months before the May 1, 2020 collapse.'
-  },
-  shardara: {
-    center: [41.262, 67.968], zoom: 13, color: '#16a34a',
-    brief: '<strong>Shardara Mega-Dam (5.2 km&sup3; Syr Darya, Apr 2025 – Dec 2026):</strong> Main 5.3 km embankment is <strong>stable below the &plusmn;6.6 mm/yr site 2&sigma; noise floor</strong> (&minus;0.89 mm/yr DESC LOS; zero irreversible creep in fixed-0d HST). OPERA L4 tropospheric correction cut scene velocity noise by 2.1&times; vs empirical height correlation.'
-  },
-  aktogay: {
-    center: [46.945, 79.935], zoom: 12, color: '#ea580c',
-    brief: '<strong>Aktogay Copper Mine &amp; TSF (East Kazakhstan, May 2025 – Dec 2026):</strong> Southern TSF embankment settles vertically at <strong>&minus;19.7 mm/yr</strong> with strong Sentinel-2 earthworks change (z = +6.0). Cross-validated against early <strong>2026 NASA&ndash;ISRO NISAR L-band</strong> (&minus;9.5 mm NISAR vs &minus;8.9 mm Sentinel-1 over Jul&ndash;Nov 2026).'
-  },
-  kostanay: {
-    center: [53.005, 63.205], zoom: 11, color: '#0284c7',
-    brief: '<strong>Kostanay SSGPO Tailings &amp; Karatomar Dam (North Kazakhstan, Apr 2025 – Dec 2026):</strong> Harsh-winter stress test. Both SSGPO dry crest (+0.46 mm/yr) and Karatomar dam (+0.02 mm/yr) are below &plusmn;12.0 mm/yr 2&sigma;. Wet pond interior is flagged <strong>Inconclusive QC</strong> (17% phase closure). Combined S1 DESC + 2026 NISAR ASC unlocks cross-sensor 2D pit deformation.'
-  },
-  overview: {
-    center: [46.8, 70.5], zoom: 5, color: '#0f172a',
-    brief: '<strong>All 4 Benchmark Sites (Central Asia, 2018&ndash;2026):</strong> Spanning arid southern reservoirs (Sardoba, Shardara), semi-arid copper mining (Aktogay), and snow-dominated northern iron-ore/water infrastructure (Kostanay). Click any dark pin on the map or a button above to zoom in.'
+// Velocity raster overlays (strictly coherence-masked transparent PNGs, loaded from overlays/manifest.json)
+const velocityOverlays = {};
+const velocityGroup = L.layerGroup().addTo(map);
+
+function mountOverlays(manifest) {
+  let mounted = 0;
+  Object.entries(SITES).forEach(([key, s]) => {
+    const info = (manifest && manifest[s.site_id]) || s.overlay;
+    if (!info || !info.file || !info.bounds) return;
+    s.overlay = info;
+    if (!velocityOverlays[key]) {
+      const ov = L.imageOverlay(info.file, info.bounds, {
+        opacity: Number(document.getElementById('velOpacity').value) / 100.0,
+        interactive: false
+      });
+      velocityOverlays[key] = ov;
+      velocityGroup.addLayer(ov);
+    }
+    mounted += 1;
+  });
+  const stateEl = document.getElementById('velLayerState');
+  if (mounted === 0) {
+    stateEl.textContent = 'Not exported';
+  } else {
+    stateEl.textContent = 'QC masked';
   }
-};
+  syncColorbar(activeSiteKey);
+}
 
-const data = {
-  "type": "FeatureCollection",
-  "features": [
-    {"type": "Feature", "properties": {"site_id": "sardoba_breach_2020", "site_name": "Sardoba Dam (Pre-Breach Benchmark, 2018–2020)", "zone_id": "sardoba_north_dam", "zone_name": "Sardoba Northern Embankment (PK 6–10, May 1 2020 breach wall)", "role": "Dam Crest", "color": "#dc2626", "status": "SILENT_GEOTECHNICAL_CREEP", "mechanism": "Persistent vertical subsidence (−21.3 mm/yr Up, −18.4 mm/yr LOS) on optically undisturbed crest (S2 z = −0.09); partial QC (49% nTri==0, 450 clean px).", "n_px": 450, "vel_rel": -18.39, "lodo": "[-19.37, -18.66]", "ci95": "[-20.83, -17.52]", "accel": -0.31, "p_accel": 0.5805, "vel_up": -21.32, "vel_ew": -4.11, "r_hydro": -0.052, "limit_2s": 10.76, "opt_z": -0.09}, "geometry": {"type": "Polygon", "coordinates": [[[68.4205, 40.3596], [68.4582, 40.3596], [68.4702, 40.3652], [68.4765, 40.3795], [68.474, 40.3806], [68.468, 40.3668], [68.4574, 40.3618], [68.4205, 40.3618], [68.4205, 40.3596]]]}},
-    {"type": "Feature", "properties": {"site_id": "sardoba_breach_2020", "site_name": "Sardoba Dam (Pre-Breach Benchmark, 2018–2020)", "zone_id": "sardoba_west_dam", "zone_name": "Sardoba Western Embankment (N–S & SW arm)", "role": "Dam Crest", "color": "#16a34a", "status": "STABLE_BELOW_2SIGMA", "mechanism": "Moderate subsidence (−8.6 mm/yr LOS, −8.8 mm/yr Up) remaining below site ±10.8 mm/yr 2σ dam noise floor.", "n_px": 637, "vel_rel": -8.57, "lodo": "[-8.82, -8.17]", "ci95": "[-9.64, -7.39]", "accel": -2.16, "p_accel": 0.3895, "vel_up": -8.78, "vel_ew": -3.07, "r_hydro": -0.14, "limit_2s": 10.76, "opt_z": -0.09}, "geometry": {"type": "Polygon", "coordinates": [[[68.4198, 40.3602], [68.4222, 40.3602], [68.4222, 40.334], [68.4388, 40.3204], [68.4368, 40.319], [68.4198, 40.3332], [68.4198, 40.3602]]]}},
-    {"type": "Feature", "properties": {"site_id": "sardoba_breach_2020", "site_name": "Sardoba Dam (Pre-Breach Benchmark, 2018–2020)", "zone_id": "sardoba_urban_south", "zone_name": "Stable Urban Control South (compact village, ~3.5 km SW)", "role": "Urban Reference", "color": "#16a34a", "status": "STABLE_BELOW_2SIGMA", "mechanism": "Local urban reference control (+0.05 mm/yr; 100% phase closure).", "n_px": 1120, "vel_rel": 0.05, "lodo": "[0.0, 0.03]", "ci95": "[-0.03, 0.08]", "accel": 0.2, "p_accel": 0.183, "vel_up": 0.0, "vel_ew": 0.0, "r_hydro": -0.049, "limit_2s": 10.76, "opt_z": -0.33}, "geometry": {"type": "Polygon", "coordinates": [[[68.408, 40.2965], [68.4245, 40.2965], [68.4245, 40.308], [68.408, 40.308], [68.408, 40.2965]]]}},
-    {"type": "Feature", "properties": {"site_id": "sardoba_breach_2020", "site_name": "Sardoba Dam (Pre-Breach Benchmark, 2018–2020)", "zone_id": "sardoba_dry_ctrl_west", "zone_name": "Natural Dry Clay/Steppe Control West (~1.5 km W of Dam)", "role": "Natural Placebo Control", "color": "#16a34a", "status": "STABLE_BELOW_2SIGMA", "mechanism": "Stable non-dam placebo control (−0.27 mm/yr LOS; HST ΔR²_Time = 0.012).", "n_px": 1620, "vel_rel": -0.27, "lodo": "[-0.67, -0.03]", "ci95": "[-1.75, 0.79]", "accel": -2.98, "p_accel": 0.3339, "vel_up": 0.42, "vel_ew": -1.07, "r_hydro": -0.376, "limit_2s": 10.76, "opt_z": 0.18}, "geometry": {"type": "Polygon", "coordinates": [[[68.392, 40.34], [68.414, 40.34], [68.414, 40.354], [68.392, 40.354], [68.392, 40.34]]]}},
-    {"type": "Feature", "properties": {"site_id": "sardoba_breach_2020", "site_name": "Sardoba Dam (Pre-Breach Benchmark, 2018–2020)", "zone_id": "sardoba_ag_fields", "zone_name": "Irrigated Agricultural Fields West (false-alarm stress test)", "role": "Cropland Control", "color": "#16a34a", "status": "STABLE_BELOW_2SIGMA", "mechanism": "Seasonal agricultural compaction (−4.8 mm/yr LOS) below ±10.8 mm/yr 2σ site floor.", "n_px": 7891, "vel_rel": -4.76, "lodo": "[-4.85, -4.37]", "ci95": "[-5.82, -3.43]", "accel": 1.43, "p_accel": 0.4381, "vel_up": -6.22, "vel_ew": 0.02, "r_hydro": 0.324, "limit_2s": 10.76, "opt_z": 0.29}, "geometry": {"type": "Polygon", "coordinates": [[[68.345, 40.3], [68.395, 40.3], [68.395, 40.335], [68.345, 40.335], [68.345, 40.3]]]}},
+// Check live manifest so newly uploaded overlays work immediately without rebuilding HTML
+fetch('overlays/manifest.json', { cache: 'no-cache' })
+  .then(r => r.ok ? r.json() : null)
+  .then(m => mountOverlays(m))
+  .catch(() => mountOverlays(null));
 
-    {"type": "Feature", "properties": {"site_id": "shardara_dam", "site_name": "Shardara Mega-Dam (5.2 km³ Syr Darya, 2025–2026)", "zone_id": "shardara_main_dam", "zone_name": "Shardara Main Embankment Dam & HPP Spillway (5.3 km)", "role": "Dam Crest", "color": "#16a34a", "status": "STABLE_BELOW_2SIGMA", "mechanism": "No irreversible LOS trend above ±6.6 mm/yr site 2σ floor (−0.89 mm/yr; fixed-0d HST ΔR²_Time = 0.000).", "n_px": 621, "vel_rel": -0.89, "lodo": "[-1.25, -0.46]", "ci95": "[-2.53, 0.24]", "accel": -0.87, "p_accel": 0.4547, "vel_up": 3.69, "vel_ew": -5.72, "r_hydro": 0.073, "limit_2s": 6.61, "opt_z": -0.26}, "geometry": {"type": "Polygon", "coordinates": [[[67.91, 41.2522], [67.9605, 41.245], [67.9685, 41.2484], [67.967, 41.25], [67.96, 41.247], [67.91, 41.2542], [67.91, 41.2522]]]}},
-    {"type": "Feature", "properties": {"site_id": "shardara_dam", "site_name": "Shardara Mega-Dam (5.2 km³ Syr Darya, 2025–2026)", "zone_id": "shardara_urban_ctrl", "zone_name": "Stable Urban Control (Central Shardara Town, ~2 km NE of HPP)", "role": "Urban Reference", "color": "#16a34a", "status": "STABLE_BELOW_2SIGMA", "mechanism": "Local urban reference control (+0.11 mm/yr; 94% phase closure).", "n_px": 3604, "vel_rel": 0.11, "lodo": "[-0.22, -0.18]", "ci95": "[-0.29, -0.11]", "accel": -0.17, "p_accel": 0.0588, "vel_up": 0.0, "vel_ew": 0.0, "r_hydro": -0.155, "limit_2s": 6.61, "opt_z": 0.51}, "geometry": {"type": "Polygon", "coordinates": [[[67.975, 41.256], [68.005, 41.256], [68.005, 41.278], [67.975, 41.278], [67.975, 41.256]]]}},
-    {"type": "Feature", "properties": {"site_id": "shardara_dam", "site_name": "Shardara Mega-Dam (5.2 km³ Syr Darya, 2025–2026)", "zone_id": "shardara_natural_ctrl", "zone_name": "Natural Steppe Placebo Control (Dry Plateau East of Town)", "role": "Natural Placebo Control", "color": "#16a34a", "status": "STABLE_BELOW_2SIGMA", "mechanism": "Stable non-dam placebo control (+0.59 mm/yr LOS; 92% phase closure).", "n_px": 3221, "vel_rel": 0.59, "lodo": "[0.44, 1.46]", "ci95": "[-1.09, 2.13]", "accel": -6.99, "p_accel": 0.0147, "vel_up": 1.78, "vel_ew": -0.64, "r_hydro": 0.085, "limit_2s": 6.61, "opt_z": 0.73}, "geometry": {"type": "Polygon", "coordinates": [[[68.015, 41.268], [68.045, 41.268], [68.045, 41.288], [68.015, 41.288], [68.015, 41.268]]]}},
-    {"type": "Feature", "properties": {"site_id": "shardara_dam", "site_name": "Shardara Mega-Dam (5.2 km³ Syr Darya, 2025–2026)", "zone_id": "shardara_ag_west", "zone_name": "Irrigated Agricultural Fields (Kyzylkum Canal NW of Dam)", "role": "Cropland Control", "color": "#16a34a", "status": "STABLE_BELOW_2SIGMA", "mechanism": "No irreversible LOS trend above ±6.6 mm/yr site 2σ floor (−2.67 mm/yr).", "n_px": 1912, "vel_rel": -2.67, "lodo": "[-3.05, -2.49]", "ci95": "[-4.07, -1.69]", "accel": -2.44, "p_accel": 0.1069, "vel_up": 2.16, "vel_ew": -5.54, "r_hydro": 0.001, "limit_2s": 6.61, "opt_z": 1.19}, "geometry": {"type": "Polygon", "coordinates": [[[67.91, 41.265], [67.926, 41.265], [67.926, 41.292], [67.91, 41.292], [67.91, 41.265]]]}},
+// Clean 1.5px zone outlines (low 0.08 fill so satellite dam & InSAR raster remain unobstructed)
+const fmtNum = (v, unit = '') => (v === null || v === undefined || Number.isNaN(v)) ? 'n/a' : `${v > 0 ? '+' : ''}${v}${unit}`;
 
-    {"type": "Feature", "properties": {"site_id": "aktogay_mine", "site_name": "Aktogay Copper Mine & TSF (East Kazakhstan, 2025–2026)", "zone_id": "aktogay_tsf_dam", "zone_name": "Aktogay Tailings Storage Facility Southern Containment Dam", "role": "Tailings Dam Crest", "color": "#f97316", "status": "ACTIVE_EARTHWORKS_OR_MINING", "mechanism": "Vertical-dominated consolidation (−19.7 mm/yr Up, +1.3 mm/yr EW) with strong Sentinel-2 surface change (z = +6.0); verified by 2026 NISAR L-band (−9.5 vs −8.9 mm S1).", "n_px": 410, "vel_rel": -16.97, "lodo": "[-17.65, -16.57]", "ci95": "[-19.45, -14.74]", "accel": -0.73, "p_accel": 0.4818, "vel_up": -19.72, "vel_ew": 1.33, "r_hydro": null, "limit_2s": 1.37, "opt_z": 6.0}, "geometry": {"type": "Polygon", "coordinates": [[[79.852, 46.905], [79.865, 46.8935], [79.888, 46.889], [79.915, 46.8915], [79.942, 46.8985], [79.951, 46.9045], [79.9485, 46.907], [79.94, 46.9012], [79.915, 46.8942], [79.888, 46.8918], [79.867, 46.8962], [79.855, 46.907], [79.852, 46.905]]]}},
-    {"type": "Feature", "properties": {"site_id": "aktogay_mine", "site_name": "Aktogay Copper Mine & TSF (East Kazakhstan, 2025–2026)", "zone_id": "aktogay_tsf_beach", "zone_name": "Aktogay TSF Tailings Deposition Beach / Pond Interior", "role": "Tailings Beach / Pond", "color": "#f97316", "status": "ACTIVE_EARTHWORKS_OR_MINING", "mechanism": "Active tailings deposition & consolidation (−3.6 mm/yr LOS) with strong Sentinel-2 surface change (z = +6.0); partial QC (13% nTri==0).", "n_px": 1109, "vel_rel": -3.55, "lodo": "[-4.34, -3.1]", "ci95": "[-5.82, -0.72]", "accel": -11.69, "p_accel": 0.296, "vel_up": -1.73, "vel_ew": -1.03, "r_hydro": null, "limit_2s": 1.37, "opt_z": 6.0}, "geometry": {"type": "Polygon", "coordinates": [[[79.858, 46.906], [79.872, 46.8975], [79.915, 46.896], [79.942, 46.9035], [79.928, 46.9195], [79.885, 46.9195], [79.858, 46.914], [79.858, 46.906]]]}},
-    {"type": "Feature", "properties": {"site_id": "aktogay_mine", "site_name": "Aktogay Copper Mine & TSF (East Kazakhstan, 2025–2026)", "zone_id": "aktogay_open_pit", "zone_name": "Aktogay Copper Open Pit & Active Benches", "role": "Open-Pit Mine", "color": "#16a34a", "status": "STABLE_BELOW_2SIGMA", "mechanism": "Pit-wide median (−1.8 mm/yr LOS, −2.6 mm/yr Up) near site noise floor; active excavation localized on steep benches.", "n_px": 4192, "vel_rel": -1.81, "lodo": "[-2.47, -1.96]", "ci95": "[-3.1, -1.1]", "accel": -8.49, "p_accel": 0.1982, "vel_up": -2.63, "vel_ew": 2.08, "r_hydro": null, "limit_2s": 1.37, "opt_z": 1.43}, "geometry": {"type": "Polygon", "coordinates": [[[79.955, 46.958], [79.998, 46.958], [79.998, 46.984], [79.955, 46.984], [79.955, 46.958]]]}},
-    {"type": "Feature", "properties": {"site_id": "aktogay_mine", "site_name": "Aktogay Copper Mine & TSF (East Kazakhstan, 2025–2026)", "zone_id": "aktogay_plant_ctrl", "zone_name": "Aktogay Concentrator Plant & Buildings (Industrial Hard Targets)", "role": "Industrial Reference", "color": "#16a34a", "status": "STABLE_BELOW_2SIGMA", "mechanism": "Local hard-target reference (+0.04 mm/yr LOS; 0.0 / 0.0 mm/yr 2D).", "n_px": 2366, "vel_rel": 0.04, "lodo": "[0.04, 0.08]", "ci95": "[-0.04, 0.16]", "accel": 0.58, "p_accel": 0.3048, "vel_up": 0.0, "vel_ew": 0.0, "r_hydro": null, "limit_2s": 1.37, "opt_z": 0.65}, "geometry": {"type": "Polygon", "coordinates": [[[79.925, 46.943], [79.953, 46.943], [79.953, 46.959], [79.925, 46.959], [79.925, 46.943]]]}},
-    {"type": "Feature", "properties": {"site_id": "aktogay_mine", "site_name": "Aktogay Copper Mine & TSF (East Kazakhstan, 2025–2026)", "zone_id": "aktogay_natural_ctrl", "zone_name": "Stable Semi-Arid Steppe Control (~5 km NW of Mine)", "role": "Natural Steppe Control", "color": "#16a34a", "status": "STABLE_BELOW_2SIGMA", "mechanism": "Stable semi-arid steppe reference (+1.69 mm/yr LOS; +0.66 mm/yr Up).", "n_px": 10463, "vel_rel": 1.69, "lodo": "[1.05, 2.06]", "ci95": "[-0.55, 3.7]", "accel": -19.3, "p_accel": 0.1764, "vel_up": 0.66, "vel_ew": 1.89, "r_hydro": null, "limit_2s": 1.37, "opt_z": -0.17}, "geometry": {"type": "Polygon", "coordinates": [[[79.86, 47.015], [79.92, 47.015], [79.92, 47.048], [79.86, 47.048], [79.86, 47.015]]]}},
-
-    {"type": "Feature", "properties": {"site_id": "kostanay_ssgpo_karatomar", "site_name": "Kostanay SSGPO Tailings & Karatomar Dam (North Kazakhstan, 2025–2026)", "zone_id": "ssgpo_crest", "zone_name": "SSGPO Tailings Dam Crest (Cell #1 & Divider Embankment)", "role": "Tailings Dam Crest", "color": "#16a34a", "status": "STABLE_BELOW_2SIGMA", "mechanism": "No irreversible LOS trend above ±12.0 mm/yr winter-constrained 2σ floor (+0.46 mm/yr; 1D DESC).", "n_px": 665, "vel_rel": 0.46, "lodo": "[0.44, 0.9]", "ci95": "[-0.63, 1.74]", "accel": 3.28, "p_accel": 0.2681, "vel_up": null, "vel_ew": null, "r_hydro": -0.22, "limit_2s": 12.01, "opt_z": 1.82}, "geometry": {"type": "Polygon", "coordinates": [[[63.196156601735616, 53.03772412541349], [63.20599819722789, 53.0418073619391], [63.271834184720184, 53.04089567485992], [63.27321070882772, 53.02659868317278], [63.23011748864802, 53.026396039193024], [63.20618834412668, 53.02130465626464], [63.19551487767154, 53.03291064427138], [63.196156601735616, 53.03772412541349]], [[63.20677703344766, 53.02224030481627], [63.22989556381249, 53.02715907615431], [63.2718682477426, 53.027356722495334], [63.270636289998336, 53.04014828614055], [63.20637937705596, 53.04103790019083], [63.19737190396154, 53.03730077448716], [63.1968089999949, 53.0330794239984], [63.20677703344766, 53.02224030481627]]]}},
-    {"type": "Feature", "properties": {"site_id": "kostanay_ssgpo_karatomar", "site_name": "Kostanay SSGPO Tailings & Karatomar Dam (North Kazakhstan, 2025–2026)", "zone_id": "ssgpo_slope", "zone_name": "SSGPO Downstream Embankment Slope (Cell #1)", "role": "Dam Downstream Slope", "color": "#16a34a", "status": "STABLE_BELOW_2SIGMA", "mechanism": "No irreversible LOS trend above ±12.0 mm/yr site 2σ floor (−0.90 mm/yr; 1D DESC).", "n_px": 729, "vel_rel": -0.9, "lodo": "[-0.92, -0.5]", "ci95": "[-1.81, 0.33]", "accel": -1.55, "p_accel": 0.2827, "vel_up": null, "vel_ew": null, "r_hydro": -0.216, "limit_2s": 12.01, "opt_z": 1.61}, "geometry": {"type": "Polygon", "coordinates": [[[63.205594580298076, 53.04262208471735], [63.27310258900217, 53.04168701431285], [63.27349998678523, 53.0375592910262], [63.27349998612739, 53.025790926208664], [63.23035245939156, 53.025588117155465], [63.205565053836885, 53.02031396619869], [63.19414464148301, 53.03273192096469], [63.1948697851708, 53.03817236579441], [63.205594580298076, 53.04262208471735]], [[63.23011748864802, 53.026396039193024], [63.27321070882772, 53.02659868317278], [63.271834184720184, 53.04089567485992], [63.20599819722789, 53.0418073619391], [63.196156601735616, 53.03772412541349], [63.19551487767154, 53.03291064427138], [63.20618834412668, 53.02130465626464], [63.23011748864802, 53.026396039193024]]]}},
-    {"type": "Feature", "properties": {"site_id": "kostanay_ssgpo_karatomar", "site_name": "Kostanay SSGPO Tailings & Karatomar Dam (North Kazakhstan, 2025–2026)", "zone_id": "ssgpo_toe", "zone_name": "SSGPO Embankment Toe & Berms (Cell #1)", "role": "Dam Toe / Berms", "color": "#16a34a", "status": "STABLE_BELOW_2SIGMA", "mechanism": "No irreversible LOS trend above ±12.0 mm/yr site 2σ floor (−1.07 mm/yr; 1D DESC).", "n_px": 757, "vel_rel": -1.07, "lodo": "[-1.21, -0.79]", "ci95": "[-2.09, 0.05]", "accel": -5.28, "p_accel": 0.0985, "vel_up": null, "vel_ew": null, "r_hydro": -0.132, "limit_2s": 12.01, "opt_z": 0.74}, "geometry": {"type": "Polygon", "coordinates": [[[63.205146099237076, 53.04352733052865], [63.27349999056992, 53.0425805764958], [63.27349998678523, 53.0375592910262], [63.27310258900217, 53.04168701431285], [63.205594580298076, 53.04262208471735], [63.1948697851708, 53.03817236579441], [63.19414464148301, 53.03273192096469], [63.205565053836885, 53.02031396619869], [63.23035245939156, 53.025588117155465], [63.27349998612739, 53.025790926208664], [63.273499986550306, 53.024891965503336], [63.23061352774937, 53.02469042534017], [63.20487254262191, 53.01921319540073], [63.192622170072944, 53.03253332098313], [63.193439957655535, 53.038670394326], [63.205146099237076, 53.04352733052865]]]}},
-    {"type": "Feature", "properties": {"site_id": "kostanay_ssgpo_karatomar", "site_name": "Kostanay SSGPO Tailings & Karatomar Dam (North Kazakhstan, 2025–2026)", "zone_id": "ssgpo_beach_pond", "zone_name": "SSGPO Wet Tailings Beach & Pond Interior (Cell #1)", "role": "Wet Beach / Pond", "color": "#64748b", "status": "INCONCLUSIVE_QC", "mechanism": "Rejected by strict phase-closure QC (only 17.1% nTri==0, low coherence 0.62) due to wet tailings & active slurry deposition.", "n_px": 646, "vel_rel": -19.86, "lodo": "[-20.68, -20.24]", "ci95": "[-21.68, -19.32]", "accel": 3.67, "p_accel": 0.028, "vel_up": null, "vel_ew": null, "r_hydro": -0.238, "limit_2s": 12.01, "opt_z": 2.57}, "geometry": {"type": "Polygon", "coordinates": [[[63.1985, 53.0335], [63.202, 53.0385], [63.2685, 53.0392], [63.2695, 53.0285], [63.207, 53.0252], [63.1985, 53.0335]]]}},
-    {"type": "Feature", "properties": {"site_id": "kostanay_ssgpo_karatomar", "site_name": "Kostanay SSGPO Tailings & Karatomar Dam (North Kazakhstan, 2025–2026)", "zone_id": "karatomarskoe_dam", "zone_name": "Karatomar Reservoir Dam (UNDP Pilot Dam, Tobol River)", "role": "Water Dam Reference", "color": "#0284c7", "status": "STABLE_HYDRO_ELASTIC", "mechanism": "Stable within ±12.0 mm/yr (+0.02 mm/yr LOS; fixed-0d HST ΔR²_Time = 0.008). Weak hydro signal (r = −0.57) overlaps placebo CI on 1.7 mm RMS series.", "n_px": 130, "vel_rel": 0.02, "lodo": "[-0.09, 0.37]", "ci95": "[-0.9, 1.21]", "accel": 1.28, "p_accel": 0.2885, "vel_up": null, "vel_ew": null, "r_hydro": -0.574, "limit_2s": 12.01, "opt_z": 0.22}, "geometry": {"type": "Polygon", "coordinates": [[[63.0442, 52.9122], [63.0522, 52.9088], [63.0596, 52.9052], [63.061, 52.9068], [63.0534, 52.9105], [63.0454, 52.9138], [63.0442, 52.9122]]]}},
-    {"type": "Feature", "properties": {"site_id": "kostanay_ssgpo_karatomar", "site_name": "Kostanay SSGPO Tailings & Karatomar Dam (North Kazakhstan, 2025–2026)", "zone_id": "ctrl_stable_north", "zone_name": "Natural Steppe Control North (~4 km N of SSGPO)", "role": "Natural Placebo Control", "color": "#16a34a", "status": "STABLE_BELOW_2SIGMA", "mechanism": "Stable non-dam placebo control (+1.41 mm/yr LOS).", "n_px": 735, "vel_rel": 1.41, "lodo": "[1.03, 1.58]", "ci95": "[-0.02, 2.69]", "accel": -12.03, "p_accel": 0.0013, "vel_up": null, "vel_ew": null, "r_hydro": 0.274, "limit_2s": 12.01, "opt_z": 0.63}, "geometry": {"type": "Polygon", "coordinates": [[[63.225, 53.072], [63.245, 53.072], [63.245, 53.082], [63.225, 53.082], [63.225, 53.072]]]}},
-    {"type": "Feature", "properties": {"site_id": "kostanay_ssgpo_karatomar", "site_name": "Kostanay SSGPO Tailings & Karatomar Dam (North Kazakhstan, 2025–2026)", "zone_id": "ctrl_stable_east", "zone_name": "Natural Steppe / Dry Ground Control East (~4 km E of SSGPO)", "role": "Natural Control", "color": "#16a34a", "status": "STABLE_BELOW_2SIGMA", "mechanism": "Stable dry-ground control (−0.37 mm/yr LOS; 42% nTri==0, 388 clean px).", "n_px": 388, "vel_rel": -0.37, "lodo": "[-1.6, -1.01]", "ci95": "[-2.67, 0.35]", "accel": -22.96, "p_accel": 0.0, "vel_up": null, "vel_ew": null, "r_hydro": 0.178, "limit_2s": 12.01, "opt_z": 0.55}, "geometry": {"type": "Polygon", "coordinates": [[[63.345, 53.03], [63.365, 53.03], [63.365, 53.04], [63.345, 53.04], [63.345, 53.03]]]}},
-    {"type": "Feature", "properties": {"site_id": "kostanay_ssgpo_karatomar", "site_name": "Kostanay SSGPO Tailings & Karatomar Dam (North Kazakhstan, 2025–2026)", "zone_id": "ctrl_rudny_urban", "zone_name": "Rudny Urban Reference (Built-up Concrete Infrastructure)", "role": "Urban Reference", "color": "#16a34a", "status": "STABLE_BELOW_2SIGMA", "mechanism": "Local urban reference control (−0.03 mm/yr LOS; cross-sensor S1+NISAR closure −0.68 Up / −0.95 EW mm).", "n_px": 734, "vel_rel": -0.03, "lodo": "[-0.01, -0.0]", "ci95": "[-0.03, 0.02]", "accel": -0.03, "p_accel": 0.1157, "vel_up": null, "vel_ew": null, "r_hydro": 0.457, "limit_2s": 12.01, "opt_z": -0.06}, "geometry": {"type": "Polygon", "coordinates": [[[63.1205, 52.959], [63.1475, 52.959], [63.1475, 52.9648], [63.1205, 52.9648], [63.1205, 52.959]]]}}
-  ]
-};
-
-const fmt = v => (v === null || v === undefined || Number.isNaN(v)) ? 'n/a (1D)' : v;
-
-L.geoJSON(data, {
+const outlineLayer = L.geoJSON(GEOJSON, {
   style: f => ({
     color: f.properties.color,
-    weight: f.properties.status === 'SILENT_GEOTECHNICAL_CREEP' ? 3.2 : 2.4,
+    weight: 1.6,
+    dashArray: f.properties.status === 'INCONCLUSIVE_QC' ? '4 4' : null,
     fillColor: f.properties.color,
-    fillOpacity: 0.30
+    fillOpacity: 0.08
   }),
   onEachFeature: (f, layer) => {
     const p = f.properties;
-    const statusLabel = p.status.replace(/_/g, ' ');
+    layer.on('mouseover', () => layer.setStyle({ fillOpacity: 0.20, weight: 2.2 }));
+    layer.on('mouseout', () => outlineLayer.resetStyle(layer));
     layer.bindPopup(`
-      <div class="popup-wrap">
-        <div class="popup-zone">${p.zone_name}</div>
-        <div class="popup-site">${p.site_name} &middot; ${p.role}</div>
-        <div><span class="badge" style="background:${p.color}">${statusLabel}</span></div>
-        <table class="popup-table">
-          <tr><td>Local-Ref LOS Velocity</td><td>${fmt(p.vel_rel)} mm/yr (&plusmn;${fmt(p.limit_2s)} 2&sigma;)</td></tr>
-          <tr><td>2D Vertical (Up-Down)</td><td>${p.vel_up === null ? 'n/a (1D)' : p.vel_up + ' mm/yr'}</td></tr>
-          <tr><td>2D East-West</td><td>${p.vel_ew === null ? 'n/a (1D)' : p.vel_ew + ' mm/yr'}</td></tr>
-          <tr><td>LODO / 95% Boot CI</td><td>${p.lodo} / ${p.ci95}</td></tr>
-          <tr><td>S2 Optical Change (z)</td><td>${fmt(p.opt_z)} &middot; QC px: ${p.n_px}</td></tr>
-          <tr><td>Detrended Hydro r</td><td>${p.r_hydro === null ? 'n/a' : p.r_hydro}</td></tr>
+      <div class="pop-wrap">
+        <div class="pop-title">${p.zone_name}</div>
+        <div class="pop-sub">${p.site_name} &middot; ${p.role}</div>
+        <div class="pop-status"><span class="dot" style="background:${p.color}"></span>${p.status_label}</div>
+        <table class="pop-table">
+          <tr><td>LOS velocity</td><td>${fmtNum(p.vel_rel, ' mm/yr')}</td></tr>
+          <tr><td>2D vertical</td><td>${p.vel_up === null ? 'n/a (1D)' : fmtNum(p.vel_up, ' mm/yr')}</td></tr>
+          <tr><td>2D east-west</td><td>${p.vel_ew === null ? 'n/a (1D)' : fmtNum(p.vel_ew, ' mm/yr')}</td></tr>
+          <tr><td>Site 2&sigma; floor</td><td>&plusmn;${p.limit_2s} mm/yr</td></tr>
+          <tr><td>S2 optical z</td><td>${fmtNum(p.opt_z)}</td></tr>
+          <tr><td>Clean QC pixels</td><td>${p.n_px} (${p.pct_ntri0}%)</td></tr>
         </table>
-        <div class="popup-mech"><strong>Diagnosis:</strong> ${p.mechanism}</div>
       </div>
     `);
   }
 }).addTo(map);
 
-// May 1, 2020 Sardoba breach marker (PK 6-8)
-L.marker([40.3607, 68.4360], {
-  icon: L.divIcon({ className: '', html: '<div class="breach-icon" title="May 1, 2020 Breach">!</div>', iconSize: [22, 22], iconAnchor: [11, 11] })
-}).addTo(map).bindPopup(
-  '<div class="popup-wrap"><div class="popup-zone">May 1, 2020 Sardoba Dam Breach (PK 6–8)</div>' +
-  '<div class="popup-mech">Catastrophic failure zone (~40.3607°N, 68.4360°E). Located directly on the northern embankment where pre-breach 2D SBAS measured &minus;21.3 mm/yr vertical subsidence (local peak &minus;28.5 mm/yr).</div></div>'
-);
+// Quiet cartographic crosshair for Sardoba May 1, 2020 breach zone
+const breachSvg = `<svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <circle cx="9" cy="9" r="5" stroke="#ededed" stroke-width="1.5" fill="rgba(229,72,77,0.35)"/>
+  <path d="M9 1v3M9 14v3M1 9h3M14 9h3" stroke="#ededed" stroke-width="1.5" stroke-linecap="round"/>
+</svg>`;
+L.marker([40.3603, 68.4360], {
+  icon: L.divIcon({ className: '', html: breachSvg, iconSize: [18, 18], iconAnchor: [9, 9] })
+}).addTo(map).bindPopup(`
+  <div class="pop-wrap">
+    <div class="pop-title">May 1, 2020 breach zone</div>
+    <div class="pop-sub">Sardoba Northern Embankment, PK 6&ndash;8</div>
+    <table class="pop-table">
+      <tr><td>Coordinates</td><td>40.3603&deg;N, 68.4360&deg;E</td></tr>
+      <tr><td>Pre-breach 2D Up</td><td>&minus;21.3 mm/yr</td></tr>
+    </table>
+  </div>
+`);
 
-// Overview clickable pins (visible at regional zoom <= 7)
+// Regional overview pins (shown only at zoom <= 7)
 const overviewPins = L.layerGroup();
-[
-  ['sardoba',  [40.36, 68.44], '1. Sardoba Dam (UZ)'],
-  ['shardara', [41.25, 67.97], '2. Shardara Mega-Dam'],
-  ['aktogay',  [46.94, 79.93], '3. Aktogay Mine & TSF'],
-  ['kostanay', [53.02, 63.22], '4. Kostanay SSGPO']
-].forEach(([key, coords, label]) => {
-  const m = L.marker(coords, {
-    icon: L.divIcon({ className: '', html: `<div class="site-pin">${label}</div>`, iconSize: [140, 24], iconAnchor: [70, 12] })
+Object.entries(SITES).forEach(([key, s]) => {
+  const m = L.marker(s.center, {
+    icon: L.divIcon({
+      className: '',
+      html: `<div class="pin-label">${s.short_name}</div>`,
+      iconSize: [130, 26],
+      iconAnchor: [65, 13]
+    })
   });
-  m.on('click', () => focusSite(key));
+  m.on('click', () => selectSite(key));
   overviewPins.addLayer(m);
 });
 
-function syncPins() {
+function syncOverviewPins() {
   if (map.getZoom() <= 7) {
     if (!map.hasLayer(overviewPins)) overviewPins.addTo(map);
   } else {
     if (map.hasLayer(overviewPins)) map.removeLayer(overviewPins);
   }
 }
-map.on('zoomend', syncPins);
+map.on('zoomend', syncOverviewPins);
 
-function focusSite(key) {
-  const s = SITES_META[key];
+let activeSiteKey = 'sardoba';
+
+function syncColorbar(key) {
+  const s = SITES[key];
+  const vmax = (s && s.overlay && s.overlay.vmax) ? s.overlay.vmax : ((key === 'shardara' || key === 'kostanay') ? 15 : 25);
+  document.getElementById('cbarMin').innerHTML = `&minus;${vmax}`;
+  document.getElementById('cbarMax').textContent = `+${vmax}`;
+}
+
+function selectSite(key) {
+  const s = SITES[key];
   if (!s) return;
-  document.querySelectorAll('.site-btn').forEach(b => b.classList.remove('active'));
-  const btn = document.getElementById('btn-' + key);
-  if (btn) btn.classList.add('active');
-  const box = document.getElementById('siteBrief');
-  box.innerHTML = s.brief;
-  box.style.borderLeftColor = s.color;
-  map.flyTo(s.center, s.zoom, { duration: 1.0 });
+  activeSiteKey = key;
+  document.querySelectorAll('.site-row').forEach(el => el.classList.remove('active'));
+  const row = document.getElementById('row-' + key);
+  if (row) row.classList.add('active');
+  document.getElementById('siteSummary').textContent = s.summary;
+  document.getElementById('siteMeta').innerHTML = `
+    <span class="meta-k">Region</span><span class="meta-v">${s.region}</span>
+    <span class="meta-k">Span</span><span class="meta-v">${s.span}</span>
+    <span class="meta-k">Sensors</span><span class="meta-v">${s.sensor}</span>
+    <span class="meta-k">Primary (${s.vel_mode})</span><span class="meta-v">${s.headline_vel} mm/yr</span>
+    <span class="meta-k">Site 2&sigma; floor</span><span class="meta-v">&plusmn;${s.limit_2s} mm/yr</span>
+  `;
+  syncColorbar(key);
+  map.flyTo(s.center, s.zoom, { duration: 0.85 });
 }
 
-function toggleHud() {
-  const body = document.getElementById('hudBody');
-  const btn = document.getElementById('toggleHudBtn');
-  const hidden = body.classList.toggle('hidden');
-  btn.textContent = hidden ? 'Show' : 'Hide';
+function selectOverview() {
+  document.querySelectorAll('.site-row').forEach(el => el.classList.remove('active'));
+  document.getElementById('row-overview').classList.add('active');
+  document.getElementById('siteSummary').textContent = 'Four Central Asian dam and tailings benchmarks spanning arid southern reservoirs, semi-arid copper mining, and snow-dominated northern basins.';
+  document.getElementById('siteMeta').innerHTML = `
+    <span class="meta-k">Coverage</span><span class="meta-v">KZ &amp; UZ (4 sites)</span>
+    <span class="meta-k">Window</span><span class="meta-v">2018 &ndash; 2026</span>
+    <span class="meta-k">Stack</span><span class="meta-v">S1 + NISAR + S2</span>
+  `;
+  map.flyTo([46.8, 70.5], 5, { duration: 0.9 });
 }
 
-// Initialize on Sardoba pre-breach benchmark
-document.getElementById('siteBrief').innerHTML = SITES_META.sardoba.brief;
-document.getElementById('siteBrief').style.borderLeftColor = SITES_META.sardoba.color;
-syncPins();
+function toggleVelocityLayer() {
+  const on = document.getElementById('chkVel').checked;
+  if (on) {
+    if (!map.hasLayer(velocityGroup)) velocityGroup.addTo(map);
+  } else {
+    if (map.hasLayer(velocityGroup)) map.removeLayer(velocityGroup);
+  }
+}
+
+function updateVelocityOpacity(val) {
+  document.getElementById('velOpacityVal').textContent = val + '%';
+  const op = Number(val) / 100.0;
+  Object.values(velocityOverlays).forEach(ov => ov.setOpacity(op));
+}
+
+function toggleOutlines() {
+  const on = document.getElementById('chkOutlines').checked;
+  if (on) {
+    if (!map.hasLayer(outlineLayer)) outlineLayer.addTo(map);
+  } else {
+    if (map.hasLayer(outlineLayer)) map.removeLayer(outlineLayer);
+  }
+}
+
+function setBasemap(mode) {
+  document.getElementById('bm-sat').classList.toggle('active', mode === 'sat');
+  document.getElementById('bm-osm').classList.toggle('active', mode === 'osm');
+  if (mode === 'sat') {
+    if (map.hasLayer(osmLayer)) map.removeLayer(osmLayer);
+    if (!map.hasLayer(satLayer)) satLayer.addTo(map);
+  } else {
+    if (map.hasLayer(satLayer)) map.removeLayer(satLayer);
+    if (!map.hasLayer(osmLayer)) osmLayer.addTo(map);
+  }
+}
+
+function setRailOpen(open) {
+  document.getElementById('rail').classList.toggle('collapsed', !open);
+  document.getElementById('openRailBtn').classList.toggle('visible', !open);
+  setTimeout(() => map.invalidateSize(), 260);
+}
+
+// Initialize
+selectSite('sardoba');
+if (window.innerWidth < 720) setRailOpen(false);
+syncOverviewPins();
 </script>
 </body>
 </html>
