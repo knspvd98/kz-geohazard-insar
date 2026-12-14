@@ -139,18 +139,31 @@ def decompose_asc_desc_2d(
     vel_desc: np.ndarray,
     inc_asc_deg: np.ndarray | float,
     inc_desc_deg: np.ndarray | float,
-    az_asc_deg: np.ndarray | float = -10.0,
-    az_desc_deg: np.ndarray | float = -170.0,
+    az_asc_deg: np.ndarray | float = 100.0,
+    az_desc_deg: np.ndarray | float = -100.0,
 ) -> Tuple[np.ndarray, np.ndarray]:
-    """Decompose 1D Ascending & Descending LOS velocities into 2D Vertical (Up) & East-West (East)."""
+    """Decompose 1D Ascending & Descending LOS velocities into 2D Vertical (Up) & East-West (East).
+
+    Follows MintPy's native `geometryGeo.h5` convention (`mintpy/asc_desc2horz_vert.py`):
+      - `inc_*_deg`: incidence angle from vertical (degrees, ~30-45 deg).
+      - `az_*_deg`: LOS azimuth angle from ground target to satellite, measured counter-clockwise
+        from North (degrees; typically ~+100 deg for Sentinel-1 ASC and ~-100 deg for DESC).
+      - Unit LOS vector (target -> satellite): u = cos(inc), e = -sin(inc) * sin(az).
+    """
     th_a = np.deg2rad(inc_asc_deg)
     th_d = np.deg2rad(inc_desc_deg)
     ca_u = np.cos(th_a)
-    ca_e = -np.sin(th_a) * np.cos(np.deg2rad(az_asc_deg))
+    ca_e = -np.sin(th_a) * np.sin(np.deg2rad(az_asc_deg))
     cd_u = np.cos(th_d)
-    cd_e = -np.sin(th_d) * np.cos(np.deg2rad(az_desc_deg))
+    cd_e = -np.sin(th_d) * np.sin(np.deg2rad(az_desc_deg))
 
     det = ca_u * cd_e - ca_e * cd_u
+    med_det = float(np.nanmedian(np.abs(det)))
+    if med_det < 0.2:
+        raise ValueError(
+            f"Ill-conditioned 2D decomposition (median |det|={med_det:.4f} < 0.2). "
+            "Check azimuthAngle convention: expected MintPy CCW-from-North (~+100 ASC / ~-100 DESC)."
+        )
     vel_up = (vel_asc * cd_e - ca_e * vel_desc) / det
     vel_east = (ca_u * vel_desc - vel_asc * cd_u) / det
     return vel_up.astype(np.float32), vel_east.astype(np.float32)
