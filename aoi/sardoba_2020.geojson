@@ -1,30 +1,48 @@
 {
   "type": "FeatureCollection",
   "name": "sardoba_2020_s2_verified",
-  "crs": { "type": "name", "properties": { "name": "urn:ogc:def:crs:OGC:1.3:CRS84" } },
+  "crs": {
+    "type": "name",
+    "properties": {
+      "name": "urn:ogc:def:crs:OGC:1.3:CRS84"
+    }
+  },
   "features": [
     {
       "type": "Feature",
       "properties": {
         "id": "sardoba_north_dam",
-        "name": "Sardoba Northern Embankment (PK 6-10, May 1 2020 breach wall)",
+        "name": "Sardoba Northern Embankment (PK 6-10 breach wall, in S1 swath)",
         "role": "dam_crest",
-        "verified_on": "Sentinel-2 L2A 10m 2019-07-19 (cloud 0.00%)",
+        "verified_on": "Esri World Imagery (<1m) & Sentinel-2 10m 2019-07-19",
         "pixel_inclusion_rule": "all_touched=False"
       },
       "geometry": {
         "type": "Polygon",
-        "coordinates": [[
-          [68.4205, 40.3596],
-          [68.4582, 40.3596],
-          [68.4702, 40.3652],
-          [68.4765, 40.3795],
-          [68.4740, 40.3806],
-          [68.4680, 40.3668],
-          [68.4574, 40.3618],
-          [68.4205, 40.3618],
-          [68.4205, 40.3596]
-        ]]
+        "coordinates": [
+          [
+            [
+              68.4216,
+              40.3596
+            ],
+            [
+              68.4578,
+              40.3596
+            ],
+            [
+              68.4578,
+              40.3616
+            ],
+            [
+              68.4216,
+              40.3616
+            ],
+            [
+              68.4216,
+              40.3596
+            ]
+          ]
+        ]
       }
     },
     {
@@ -33,20 +51,43 @@
         "id": "sardoba_west_dam",
         "name": "Sardoba Western Embankment (N-S & SW arm)",
         "role": "dam_crest",
-        "verified_on": "Sentinel-2 L2A 10m 2019-07-19",
+        "verified_on": "Esri World Imagery (<1m) & Sentinel-2 10m 2019-07-19",
         "pixel_inclusion_rule": "all_touched=False"
       },
       "geometry": {
         "type": "Polygon",
-        "coordinates": [[
-          [68.4198, 40.3602],
-          [68.4222, 40.3602],
-          [68.4222, 40.3340],
-          [68.4388, 40.3204],
-          [68.4368, 40.3190],
-          [68.4198, 40.3332],
-          [68.4198, 40.3602]
-        ]]
+        "coordinates": [
+          [
+            [
+              68.4198,
+              40.3614
+            ],
+            [
+              68.4216,
+              40.3614
+            ],
+            [
+              68.4216,
+              40.334
+            ],
+            [
+              68.4388,
+              40.3204
+            ],
+            [
+              68.437,
+              40.319
+            ],
+            [
+              68.4198,
+              40.3332
+            ],
+            [
+              68.4198,
+              40.3614
+            ]
+          ]
+        ]
       }
     },
     {
@@ -59,13 +100,30 @@
       },
       "geometry": {
         "type": "Polygon",
-        "coordinates": [[
-          [68.4080, 40.2965],
-          [68.4245, 40.2965],
-          [68.4245, 40.3080],
-          [68.4080, 40.3080],
-          [68.4080, 40.2965]
-        ]]
+        "coordinates": [
+          [
+            [
+              68.408,
+              40.2965
+            ],
+            [
+              68.4245,
+              40.2965
+            ],
+            [
+              68.4245,
+              40.308
+            ],
+            [
+              68.408,
+              40.308
+            ],
+            [
+              68.408,
+              40.2965
+            ]
+          ]
+        ]
       }
     },
     {
@@ -78,13 +136,30 @@
       },
       "geometry": {
         "type": "Polygon",
-        "coordinates": [[
-          [68.3920, 40.3400],
-          [68.4140, 40.3400],
-          [68.4140, 40.3540],
-          [68.3920, 40.3540],
-          [68.3920, 40.3400]
-        ]]
+        "coordinates": [
+          [
+            [
+              68.392,
+              40.34
+            ],
+            [
+              68.414,
+              40.34
+            ],
+            [
+              68.414,
+              40.354
+            ],
+            [
+              68.392,
+              40.354
+            ],
+            [
+              68.392,
+              40.34
+            ]
+          ]
+        ]
       }
     },
     {
@@ -97,13 +172,30 @@
       },
       "geometry": {
         "type": "Polygon",
-        "coordinates": [[
-          [68.3450, 40.3000],
-          [68.3950, 40.3000],
-          [68.3950, 40.3350],
-          [68.3450, 40.3350],
-          [68.3450, 40.3000]
-        ]]
+        "coordinates": [
+          [
+            [
+              68.345,
+              40.3
+            ],
+            [
+              68.395,
+              40.3
+            ],
+            [
+              68.395,
+              40.335
+            ],
+            [
+              68.345,
+              40.335
+            ],
+            [
+              68.345,
+              40.3
+            ]
+          ]
+        ]
       }
     }
   ]
