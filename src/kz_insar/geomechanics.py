@@ -22,15 +22,13 @@ from shapely.ops import transform as shp_transform
 CREST_CENTERLINES_WGS84: Dict[str, Dict] = {
     "sardoba_breach_2020": {
         "zone_id": "sardoba_north_dam",
-        "title": "Sardoba Northern Breach Wall (W→E→NE)",
+        "title": "Sardoba Northern Breach Wall (W→E, inside S1 swath)",
         "coords": [
             (68.4210, 40.3607),
             (68.4350, 40.3607),
             (68.4578, 40.3607),
-            (68.4691, 40.3660),
-            (68.4752, 40.3800),
         ],
-        # Approximate PK 6 breach section along the straight northern wall
+        # Approximate PK 6-8 breach section along the straight northern wall
         "highlight_km": (0.8, 2.2),
         "highlight_label": "May 1, 2020 breach zone (PK 6-8)",
     },
@@ -238,7 +236,7 @@ def fit_hst_model(
     else:
         X_seas = np.column_stack([sin_t, cos_t])
 
-    X_time = np.column_stack([t_yr, 0.5 * (t_yr ** 2)])
+    X_time = t_yr[:, None]  # Linear irreversible creep (avoids t^2 vs annual-cosine collinearity on ~1.5 yr spans)
     ones = np.ones((len(ti), 1))
 
     def _r2(X):
@@ -284,7 +282,6 @@ def fit_hst_model(
         "r2_time_only": round(r2_time_only, 3),
         "r2_hydro_only": round(r2_hydro_only, 3),
         "hst_vel_time_mmyr": round(float(beta_opt[1]), 2),
-        "hst_accel_time_mmyr2": round(float(beta_opt[2]), 2),
     }
 
 

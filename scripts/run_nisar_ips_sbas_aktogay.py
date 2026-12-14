@@ -184,6 +184,24 @@ def invert_sbas_stack(
     return dates, ts_rad * RAD_TO_MM, tcoh_proxy, r_full
 
 
+def deramp_cube_linear(ts_mm: np.ndarray, stable_mask: np.ndarray) -> np.ndarray:
+    """Remove per-epoch planar (a + b*x + c*y) orbital/long-wavelength ramp fit strictly on
+    coherent non-deforming background pixels — matching MintPy's `mintpy.deramp = linear`."""
+    N, H, W = ts_mm.shape
+    yy, xx = np.meshgrid(np.linspace(-1, 1, H), np.linspace(-1, 1, W), indexing="ij")
+    out = ts_mm.copy()
+    for k in range(N):
+        img = ts_mm[k]
+        m = stable_mask & np.isfinite(img)
+        if m.sum() < 50:
+            continue
+        A = np.column_stack([np.ones(m.sum()), xx[m], yy[m]])
+        coef, *_ = np.linalg.lstsq(A, img[m], rcond=None)
+        ramp = coef[0] + coef[1] * xx + coef[2] * yy
+        out[k] = img - ramp.astype(np.float32)
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--aktogay-dir", required=True, help="Path to sites/aktogay_mine")
@@ -316,6 +334,12 @@ def main():
     print(f"\n=== 2. INVERTED NISAR L-BAND SBAS ({len(n_dates)} dates: {n_dates[0]}..{n_dates[-1]}, rank={r_full}/{len(n_dates)-1}) ===")
     print(f"  tCoh median (RAW vs {ips_sign_label}): {np.nanmedian(tcoh_raw):.3f} vs {np.nanmedian(tcoh_ips):.3f}")
 
+    # Apply MintPy-equivalent per-epoch linear planar deramp strictly on coherent non-mine pixels
+    mean_coh_n = np.nanmean(coh_stack, axis=0)
+    bg_deramp_m = (mean_coh_n >= 0.55) & (~tsf_m) & (~pit_m) & (~masks_n["aktogay_tsf_beach"])
+    ts_raw_dr = deramp_cube_linear(ts_raw_mm, bg_deramp_m)
+    ts_ips_dr = deramp_cube_linear(ts_ips_mm, bg_deramp_m)
+
     # 3. Compare inverted NISAR SBAS directly against Sentinel-1 DESC MintPy over the EXACT overlapping dates!
     from rasterio.warp import reproject, Resampling
     s1_mdir = ak_dir / "DESC/mintpy"
@@ -352,22 +376,25 @@ def main():
     s1_tc_80 = _reproj_s1_to_nisar(s1_tcoh)
     s1_cum_80 -= float(np.nanmedian(s1_cum_80[plant_m & np.isfinite(s1_cum_80)]))
 
-    # Align LOS sign of NISAR cumulative displacement against S1 on active TSF+pit pixels
-    ni_raw_cum = ts_raw_mm[-1] - ts_raw_mm[0]
-    ni_ips_cum = ts_ips_mm[-1] - ts_ips_mm[0]
-    sig_m = (s1_tc_80 >= 0.75) & np.isfinite(ni_ips_cum) & (np.abs(s1_cum_80) > 8.0) & (np.abs(ni_ips_cum) < 80.0)
-    r_check = float(np.corrcoef(ni_ips_cum[sig_m], s1_cum_80[sig_m])[0, 1]) if sig_m.sum() > 20 else 1.0
+    # Align LOS sign using DERAMPED NISAR strictly on high-signal pixels (|S1|>10 mm)
+    ni_raw_dr_cum = ts_raw_dr[-1] - ts_raw_dr[0]
+    ni_ips_dr_cum = ts_ips_dr[-1] - ts_ips_dr[0]
+    sig_m = (s1_tc_80 >= 0.75) & np.isfinite(ni_raw_dr_cum) & (np.abs(s1_cum_80) > 10.0) & (np.abs(ni_raw_dr_cum) < 80.0)
+    r_check = float(np.corrcoef(ni_raw_dr_cum[sig_m], s1_cum_80[sig_m])[0, 1]) if sig_m.sum() > 20 else -1.0
     los_sign = -1.0 if r_check < 0 else 1.0
     ts_raw_mm *= los_sign; ts_ips_mm *= los_sign
-    ni_raw_cum *= los_sign; ni_ips_cum *= los_sign
+    ts_raw_dr *= los_sign; ts_ips_dr *= los_sign
 
-    # Remove residual reference offset on plant control
-    ni_raw_cum -= float(np.nanmedian(ni_raw_cum[plant_m & np.isfinite(ni_raw_cum)]))
-    ni_ips_cum -= float(np.nanmedian(ni_ips_cum[plant_m & np.isfinite(ni_ips_cum)]))
+    ni_raw_cum = (ts_raw_mm[-1] - ts_raw_mm[0])
+    ni_ips_cum = (ts_ips_mm[-1] - ts_ips_mm[0])
+    ni_raw_dr_cum = (ts_raw_dr[-1] - ts_raw_dr[0])
+    ni_ips_dr_cum = (ts_ips_dr[-1] - ts_ips_dr[0])
+    for arr in (ni_raw_cum, ni_ips_cum, ni_raw_dr_cum, ni_ips_dr_cum):
+        arr -= float(np.nanmedian(arr[plant_m & np.isfinite(arr)]))
 
-    print(f"\n=== 3. DIRECT SBAS BENCHMARK: NISAR L-BAND (80m) vs SENTINEL-1 C-BAND ({s1_dates[i_s1_0]}->{s1_dates[i_s1_1]}, sign={int(los_sign)}) ===")
-    eval_results = {"nisar_dates": n_dates, "s1_window": [s1_dates[i_s1_0], s1_dates[i_s1_1]], "ips_sign": ips_sign_label, "metrics": {}}
-    base_v = (s1_tc_80 >= 0.75) & np.isfinite(ni_raw_cum) & np.isfinite(ni_ips_cum) & (np.abs(ni_ips_cum) < 80.0)
+    print(f"\n=== 3. DIRECT SBAS BENCHMARK: NISAR L-BAND (80m, MintPy-equiv linear deramp) vs S1 C-BAND ({s1_dates[i_s1_0]}->{s1_dates[i_s1_1]}, sign={int(los_sign)}) ===")
+    eval_results = {"nisar_dates": n_dates, "s1_window": [s1_dates[i_s1_0], s1_dates[i_s1_1]], "ips_sign": ips_sign_label, "los_sign": int(los_sign), "metrics": {}}
+    base_v = (s1_tc_80 >= 0.75) & np.isfinite(ni_raw_dr_cum) & np.isfinite(ni_ips_dr_cum) & (np.abs(ni_ips_dr_cum) < 80.0)
     for lbl, m in [
         ("Full scene (QC S1)", base_v),
         ("Quiet natural steppe", base_v & steppe_m),
@@ -379,20 +406,25 @@ def main():
         y = s1_cum_80[m]
         res_m = {}
         print(f"  --- {lbl} (n={m.sum()} px at 80m) ---")
-        for nm, est in [("Zero baseline", np.zeros_like(y)), ("NISAR SBAS RAW", ni_raw_cum[m]), (f"NISAR SBAS ({ips_sign_label})", ni_ips_cum[m])]:
+        for nm, est in [
+            ("Zero baseline", np.zeros_like(y)),
+            ("NISAR RAW (no deramp)", ni_raw_cum[m]),
+            ("NISAR RAW + deramp", ni_raw_dr_cum[m]),
+            (f"NISAR ({ips_sign_label}) + deramp", ni_ips_dr_cum[m]),
+        ]:
             mae = float(np.mean(np.abs(est - y)))
             rmse = float(np.sqrt(np.mean((est - y) ** 2)))
             r = float(np.corrcoef(est, y)[0, 1]) if np.std(est) > 1e-6 else 0.0
             med = float(np.median(est))
             res_m[nm] = {"mae": round(mae, 2), "rmse": round(rmse, 2), "r": round(r, 3), "med": round(med, 2)}
-            print(f"    {nm:26s}: MAE={mae:5.2f} mm | RMSE={rmse:5.2f} mm | r={r:+.3f} | med={med:+6.2f} (S1 med={np.median(y):+6.2f})")
+            print(f"    {nm:30s}: MAE={mae:5.2f} mm | RMSE={rmse:5.2f} mm | r={r:+.3f} | med={med:+6.2f} (S1 med={np.median(y):+6.2f})")
         eval_results["metrics"][lbl] = res_m
 
-    # Save JSON + NPZ + 300-DPI 4-panel figure
+    # Save JSON + NPZ + 300-DPI 4-panel figure (plotting DERAMPED NISAR to match MintPy S1!)
     (out_dir / "nisar_ips_sbas_benchmark.json").write_text(json.dumps(eval_results, indent=2))
     np.savez_compressed(
         out_dir / "aktogay_nisar_ips_sbas.npz",
-        dates=np.array(n_dates), ts_raw_mm=ts_raw_mm, ts_ips_mm=ts_ips_mm,
+        dates=np.array(n_dates), ts_raw_dr=ts_raw_dr, ts_ips_dr=ts_ips_dr,
         s1_cum_80=s1_cum_80, tcoh_raw=tcoh_raw, tcoh_ips=tcoh_ips,
     )
 
@@ -401,15 +433,15 @@ def main():
     axes[0, 0].set_title(f"A. Sentinel-1 C-band SBAS ({s1_dates[i_s1_0]}→{s1_dates[i_s1_1]}, mm)", fontweight="bold")
     plt.colorbar(im0, ax=axes[0, 0], shrink=0.8)
 
-    im1 = axes[0, 1].imshow(ni_raw_cum, cmap="RdBu", vmin=-30, vmax=30)
-    axes[0, 1].set_title(f"B. NISAR L-band SBAS RAW ({n_dates[0]}→{n_dates[-1]}, mm)", fontweight="bold")
+    im1 = axes[0, 1].imshow(ni_raw_dr_cum, cmap="RdBu", vmin=-30, vmax=30)
+    axes[0, 1].set_title(f"B. NISAR L-band SBAS RAW + Deramp ({n_dates[0]}→{n_dates[-1]}, mm)", fontweight="bold")
     plt.colorbar(im1, ax=axes[0, 1], shrink=0.8)
 
-    im2 = axes[1, 0].imshow(ni_ips_cum, cmap="RdBu", vmin=-30, vmax=30)
-    axes[1, 0].set_title(f"C. NISAR L-band SBAS ({ips_sign_label}, Native Split-Spectrum IPS)", fontweight="bold")
+    im2 = axes[1, 0].imshow(ni_ips_dr_cum, cmap="RdBu", vmin=-30, vmax=30)
+    axes[1, 0].set_title(f"C. NISAR L-band SBAS ({ips_sign_label}) + Deramp", fontweight="bold")
     plt.colorbar(im2, ax=axes[1, 0], shrink=0.8)
 
-    # Panel D: TSF Dam time series (S1 vs NISAR RAW vs NISAR - IPS)
+    # Panel D: TSF Dam time series (S1 vs NISAR RAW+deramp vs NISAR IPS+deramp)
     ax = axes[1, 1]
     t_n = np.array([(datetime.strptime(d, "%Y%m%d") - datetime.strptime(n_dates[0], "%Y%m%d")).days for d in n_dates])
     t_s1 = np.array([(datetime.strptime(d, "%Y%m%d") - datetime.strptime(n_dates[0], "%Y%m%d")).days for d in s1_dates[i_s1_0 : i_s1_1 + 1]])
@@ -418,9 +450,11 @@ def main():
         arr = _reproj_s1_to_nisar(s1_ts[k] - s1_ts[i_s1_0])
         arr -= float(np.nanmedian(arr[plant_m & np.isfinite(arr)]))
         ts_s1_tsf.append(float(np.nanmedian(arr[tsf_m & np.isfinite(arr)])))
-    ax.plot(t_s1, ts_s1_tsf, "-o", color="#0f172a", lw=2, ms=4, label="Sentinel-1 C-band SBAS")
-    ax.plot(t_n, [float(np.nanmedian(ts_raw_mm[k][tsf_m])) for k in range(len(n_dates))], "--s", color="#f97316", lw=1.5, ms=4, label="NISAR L-band SBAS (RAW)")
-    ax.plot(t_n, [float(np.nanmedian(ts_ips_mm[k][tsf_m])) for k in range(len(n_dates))], "-^", color="#0284c7", lw=2, ms=5, label=f"NISAR L-band SBAS ({ips_sign_label})")
+    ts_ni_raw_tsf = [float(np.nanmedian((ts_raw_dr[k] - np.nanmedian(ts_raw_dr[k][plant_m & np.isfinite(ts_raw_dr[k])]))[tsf_m])) for k in range(len(n_dates))]
+    ts_ni_ips_tsf = [float(np.nanmedian((ts_ips_dr[k] - np.nanmedian(ts_ips_dr[k][plant_m & np.isfinite(ts_ips_dr[k])]))[tsf_m])) for k in range(len(n_dates))]
+    ax.plot(t_s1, ts_s1_tsf, "-o", color="#0f172a", lw=2.2, ms=4, label="Sentinel-1 C-band SBAS")
+    ax.plot(t_n, ts_ni_raw_tsf, "--s", color="#f97316", lw=1.6, ms=4, label="NISAR L-band SBAS (RAW + deramp)")
+    ax.plot(t_n, ts_ni_ips_tsf, "-^", color="#0284c7", lw=2.0, ms=5, label=f"NISAR L-band SBAS ({ips_sign_label} + deramp)")
     ax.set_title("D. Aktogay TSF Dam: S1 vs NISAR SBAS (incl. Nov-Dec Snow)", fontweight="bold")
     ax.set_xlabel(f"Days since {n_dates[0]}"); ax.set_ylabel("Cumulative LOS Disp (mm)")
     ax.grid(alpha=0.25); ax.legend(fontsize=8.5)
