@@ -1,0 +1,183 @@
+{
+  "aktogay_calval": {
+    "Full scene": {
+      "Zero": {
+        "mae": 2.35,
+        "rmse": 3.36,
+        "r": 0.0,
+        "med": 0.0
+      },
+      "RAW+lin": {
+        "mae": 5.91,
+        "rmse": 7.97,
+        "r": 0.099,
+        "med": 1.35
+      },
+      "RAW+quad": {
+        "mae": 5.27,
+        "rmse": 7.2,
+        "r": 0.222,
+        "med": 1.66
+      },
+      "IPS+lin": {
+        "mae": 12.94,
+        "rmse": 15.8,
+        "r": 0.467,
+        "med": 8.04
+      },
+      "IPS+quad": {
+        "mae": 7.0,
+        "rmse": 9.85,
+        "r": 0.157,
+        "med": 0.96
+      }
+    },
+    "Active |S1|>10mm": {
+      "Zero": {
+        "mae": 13.13,
+        "rmse": 13.57,
+        "r": 0.0,
+        "med": 0.0
+      },
+      "RAW+lin": {
+        "mae": 12.42,
+        "rmse": 17.2,
+        "r": 0.716,
+        "med": -4.84
+      },
+      "RAW+quad": {
+        "mae": 12.32,
+        "rmse": 17.07,
+        "r": 0.746,
+        "med": -3.28
+      },
+      "IPS+lin": {
+        "mae": 14.18,
+        "rmse": 17.73,
+        "r": 0.698,
+        "med": 6.74
+      },
+      "IPS+quad": {
+        "mae": 14.28,
+        "rmse": 20.99,
+        "r": 0.537,
+        "med": -1.29
+      }
+    },
+    "TSF Dam": {
+      "Zero": {
+        "mae": 8.78,
+        "rmse": 10.18,
+        "r": 0.0,
+        "med": 0.0
+      },
+      "RAW+lin": {
+        "mae": 11.08,
+        "rmse": 18.54,
+        "r": 0.47,
+        "med": -10.42
+      },
+      "RAW+quad": {
+        "mae": 11.1,
+        "rmse": 18.52,
+        "r": 0.472,
+        "med": -9.53
+      },
+      "IPS+lin": {
+        "mae": 20.6,
+        "rmse": 23.27,
+        "r": 0.468,
+        "med": 10.06
+      },
+      "IPS+quad": {
+        "mae": 11.66,
+        "rmse": 17.83,
+        "r": 0.476,
+        "med": -5.2
+      }
+    }
+  },
+  "aktogay_2d_nisar_vs_s1": {
+    "aktogay_open_pit": {
+      "n_px": 610,
+      "nisar_up_mmyr": 2.4,
+      "nisar_ew_mmyr": 4.01,
+      "s1_up_mmyr": -2.83,
+      "s1_ew_mmyr": 0.66
+    },
+    "aktogay_plant_ctrl": {
+      "n_px": 569,
+      "nisar_up_mmyr": 8.59,
+      "nisar_ew_mmyr": 2.81,
+      "s1_up_mmyr": -0.64,
+      "s1_ew_mmyr": -2.01
+    },
+    "aktogay_natural_ctrl": {
+      "n_px": 2254,
+      "nisar_up_mmyr": -0.1,
+      "nisar_ew_mmyr": 0.01,
+      "s1_up_mmyr": 0.07,
+      "s1_ew_mmyr": 0.02
+    }
+  },
+  "kostanay_cross_sensor_2d": {
+    "window": [
+      "20260620",
+      "20261205"
+    ],
+    "s1_window": [
+      "20260629",
+      "20261202"
+    ],
+    "zones": {
+      "ssgpo_west_arc_cluster2": {
+        "n_px": 23,
+        "s1_desc_mm": 1.52,
+        "nisar_asc_mm": -4.46,
+        "cross_2d_up_mm": -0.37,
+        "cross_2d_ew_mm": 7.73,
+        "nisar_winter_coh": 0.472
+      },
+      "ssgpo_crest": {
+        "n_px": 105,
+        "s1_desc_mm": 4.61,
+        "nisar_asc_mm": -1.22,
+        "cross_2d_up_mm": 2.59,
+        "cross_2d_ew_mm": 5.41,
+        "nisar_winter_coh": 0.513
+      },
+      "ssgpo_slope": {
+        "n_px": 166,
+        "s1_desc_mm": 2.85,
+        "nisar_asc_mm": -3.86,
+        "cross_2d_up_mm": -0.65,
+        "cross_2d_ew_mm": 6.6,
+        "nisar_winter_coh": 0.569
+      },
+      "karatomarskoe_dam": {
+        "n_px": 25,
+        "s1_desc_mm": -1.97,
+        "nisar_asc_mm": -2.24,
+        "cross_2d_up_mm": -2.93,
+        "cross_2d_ew_mm": -0.09,
+        "nisar_winter_coh": 0.453
+      },
+      "ctrl_rudny_urban": {
+        "n_px": 207,
+        "s1_desc_mm": -1.32,
+        "nisar_asc_mm": 0.11,
+        "cross_2d_up_mm": -0.68,
+        "cross_2d_ew_mm": -0.95,
+        "nisar_winter_coh": 0.722
+      },
+      "ctrl_stable_north": {
+        "n_px": 133,
+        "s1_desc_mm": 1.34,
+        "nisar_asc_mm": -0.39,
+        "cross_2d_up_mm": 1.22,
+        "cross_2d_ew_mm": 2.11,
+        "nisar_winter_coh": 0.39
+      }
+    }
+  }
+}
