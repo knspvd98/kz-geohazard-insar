@@ -2,67 +2,337 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"/>
-<title>KZ-GeoInSAR — 4-Site Pure-Physics Geohazard Portal</title>
+<title>KZ-GeoInSAR — Central Asia Dam &amp; Tailings InSAR Screening Map</title>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
-  html, body, #map { height: 100%; margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-  .panel { position: absolute; top: 12px; left: 54px; z-index: 1000; background: rgba(255,255,255,0.94); padding: 10px 14px; border-radius: 10px; box-shadow: 0 2px 12px rgba(0,0,0,0.18); max-width: 460px; }
-  .legend { position: absolute; bottom: 24px; right: 14px; z-index: 1000; background: rgba(255,255,255,0.94); padding: 10px 12px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.18); font-size: 12px; line-height: 1.6; }
-  .dot { display:inline-block; width:11px; height:11px; border-radius:3px; margin-right:6px; vertical-align:middle; }
+  * { box-sizing: border-box; }
+  html, body, #map { height: 100%; width: 100%; margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: #0f172a; }
+
+  .hud {
+    position: absolute; top: 12px; left: 54px; z-index: 1000;
+    background: rgba(255,255,255,0.96); backdrop-filter: blur(6px);
+    padding: 14px 16px; border-radius: 12px;
+    box-shadow: 0 4px 20px rgba(15,23,42,0.22);
+    width: 400px; max-width: calc(100vw - 70px);
+    border: 1px solid rgba(148,163,184,0.35);
+  }
+  .hud-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+  .hud-title { font-weight: 700; font-size: 15px; line-height: 1.25; color: #0f172a; }
+  .hud-sub { font-size: 12px; color: #475569; line-height: 1.45; margin-top: 4px; }
+  .collapse-btn {
+    border: 1px solid #cbd5e1; background: #f8fafc; color: #334155;
+    border-radius: 6px; padding: 3px 8px; font-size: 11px; cursor: pointer; flex-shrink: 0;
+  }
+  .collapse-btn:hover { background: #e2e8f0; }
+
+  .site-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 10px; }
+  .site-btn {
+    text-align: left; padding: 7px 9px; border: 1px solid #cbd5e1; border-radius: 8px;
+    background: #ffffff; cursor: pointer; transition: all 0.15s ease;
+  }
+  .site-btn:hover { border-color: #64748b; background: #f8fafc; }
+  .site-btn.active { border-color: #0f172a; background: #f1f5f9; box-shadow: inset 0 0 0 1px #0f172a; }
+  .site-btn .s-name { font-size: 12px; font-weight: 600; color: #0f172a; display: block; }
+  .site-btn .s-meta { font-size: 10.5px; color: #475569; display: block; margin-top: 2px; }
+  .site-btn.overview { grid-column: span 2; text-align: center; padding: 6px 8px; background: #f8fafc; }
+
+  .badge {
+    display: inline-block; padding: 1px 6px; border-radius: 999px;
+    font-size: 10px; font-weight: 700; color: #fff; vertical-align: middle; margin-right: 4px;
+  }
+  .b-red { background: #dc2626; }
+  .b-orange { background: #ea580c; }
+  .b-green { background: #16a34a; }
+  .b-blue { background: #0284c7; }
+  .b-slate { background: #64748b; }
+
+  .brief-box {
+    margin-top: 10px; padding: 9px 11px; border-radius: 8px;
+    background: #f8fafc; border-left: 3px solid #0f172a;
+    font-size: 11.5px; line-height: 1.48; color: #1e293b;
+  }
+  .brief-box strong { color: #0f172a; }
+  .hud-footer {
+    margin-top: 9px; padding-top: 8px; border-top: 1px solid #e2e8f0;
+    display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: #64748b;
+  }
+  .hud-footer a { color: #0369a1; text-decoration: none; font-weight: 600; }
+  .hud-footer a:hover { text-decoration: underline; }
+
+  .legend {
+    position: absolute; bottom: 24px; right: 14px; z-index: 1000;
+    background: rgba(255,255,255,0.95); backdrop-filter: blur(6px);
+    padding: 10px 12px; border-radius: 10px;
+    box-shadow: 0 2px 14px rgba(15,23,42,0.18);
+    border: 1px solid rgba(148,163,184,0.35);
+    font-size: 11.5px; line-height: 1.65; max-width: 250px;
+  }
+  .legend-title { font-weight: 700; font-size: 12px; margin-bottom: 4px; color: #0f172a; }
+  .dot { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: 7px; vertical-align: middle; }
+
+  .popup-wrap { font-size: 12px; line-height: 1.48; min-width: 265px; max-width: 310px; }
+  .popup-zone { font-weight: 700; font-size: 13px; color: #0f172a; }
+  .popup-site { font-size: 11px; color: #64748b; margin-bottom: 6px; }
+  .popup-table { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 11.5px; }
+  .popup-table td { padding: 2px 0; vertical-align: top; }
+  .popup-table td:first-child { color: #64748b; padding-right: 8px; white-space: nowrap; }
+  .popup-table td:last-child { font-weight: 600; color: #0f172a; text-align: right; }
+  .popup-mech { margin-top: 6px; padding-top: 6px; border-top: 1px solid #e2e8f0; font-size: 11px; color: #334155; }
+
+  .breach-icon {
+    background: #dc2626; color: #fff; border: 2px solid #fff; border-radius: 50%;
+    width: 22px; height: 22px; display: flex; align-items: center; justify-content: center;
+    font-size: 12px; font-weight: 700; box-shadow: 0 2px 8px rgba(0,0,0,0.45);
+  }
+  .site-pin {
+    background: #0f172a; color: #fff; border: 2px solid #fff; border-radius: 999px;
+    padding: 3px 9px; font-size: 11px; font-weight: 700; white-space: nowrap;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.35);
+  }
+  .hidden { display: none !important; }
+
+  @media (max-width: 640px) {
+    .hud { left: 10px; right: 10px; top: 10px; width: auto; max-width: none; padding: 11px 12px; }
+    .legend { bottom: 16px; right: 10px; font-size: 10.5px; padding: 8px 10px; }
+    .leaflet-top.leaflet-left { top: auto; bottom: 20px; left: 8px; }
+  }
 </style>
 </head>
 <body>
 <div id="map"></div>
-<div class="panel">
-  <div style="font-weight:700;font-size:14px;margin-bottom:4px;">KZ-GeoInSAR — 4-Site Pure-Physics Audit Portal</div>
-  <div style="font-size:11px;color:#475569;margin-bottom:6px;">Sentinel-1 2D SBAS + OPERA TROPO + LODO/Bootstrap + Sentinel-2 NDWI Hydro-Coupling</div>
-  <div><button onclick="map.flyTo([40.34, 68.405], 13)" style="margin:2px;padding:6px 10px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;cursor:pointer;font-size:12px;">Сардобинская плотина</button>
-<button onclick="map.flyTo([41.253, 67.968], 13)" style="margin:2px;padding:6px 10px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;cursor:pointer;font-size:12px;">Шардаринская плотина</button>
-<button onclick="map.flyTo([46.97, 79.99], 13)" style="margin:2px;padding:6px 10px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;cursor:pointer;font-size:12px;">Актогай ГОК</button>
-<button onclick="map.flyTo([53.025, 63.22], 13)" style="margin:2px;padding:6px 10px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;cursor:pointer;font-size:12px;">Костанай</button></div>
-</div>
-<div class="legend">
-  <b>Physical Attribution</b><br/>
-  <span class="dot" style="background:#dc2626"></span>Silent Geotechnical Creep<br/>
-  <span class="dot" style="background:#f97316"></span>Active Earthworks / Mining<br/>
-  <span class="dot" style="background:#eab308"></span>Agricultural / Groundwater Compaction<br/>
-  <span class="dot" style="background:#0284c7"></span>Stable (Hydro-Elastic Breathing)<br/>
-  <span class="dot" style="background:#16a34a"></span>Stable (&lt; 2&sigma; Dam Limit)<br/>
-  <span class="dot" style="background:#64748b"></span>Inconclusive QC
-</div>
-<script>
-const esriSat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
-  attribution: 'Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics', maxZoom: 18
-});
-const cartoLight = L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-  attribution: '&copy; CARTO', maxZoom: 19
-});
-const map = L.map('map', { center: [41.253, 67.968], zoom: 12, layers: [esriSat] });
-L.control.layers({"Esri Satellite": esriSat, "CartoDB Light": cartoLight}).addTo(map);
 
-const data = {"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {"site_id": "sardoba_breach_2020", "site_name": "Сардобинская плотина (прорыв 2020-05-01)", "zone_id": "sardoba_north_dam", "zone_name": "Sardoba Northern Embankment (PK 6-10, May 1 2020 breach wall)", "role": "dam_crest", "color": "#dc2626", "status": "SILENT_GEOTECHNICAL_CREEP", "mechanism": "Significant persistent motion (-18.4 mm/yr, Vertical-dominated (Up=-21.3, EW=-4.1 mm/yr)) on optically undisturbed surface (z=-0.09) [partial QC: 49% nTri==0, 450 clean px]", "n_px": 450, "vel_rel": -18.39, "lodo": "[-19.37, -18.66]", "ci95": "[-20.83, -17.52]", "accel": -0.31, "p_accel": 0.5805, "vel_up": -21.32, "vel_ew": -4.11, "r_hydro": -0.052, "limit_2s": 10.76, "opt_z": -0.09}, "geometry": {"type": "Polygon", "coordinates": [[[68.4205, 40.3596], [68.4582, 40.3596], [68.4702, 40.3652], [68.4765, 40.3795], [68.474, 40.3806], [68.468, 40.3668], [68.4574, 40.3618], [68.4205, 40.3618], [68.4205, 40.3596]]]}}, {"type": "Feature", "properties": {"site_id": "sardoba_breach_2020", "site_name": "Сардобинская плотина (прорыв 2020-05-01)", "zone_id": "sardoba_west_dam", "zone_name": "Sardoba Western Embankment (N-S & SW arm)", "role": "dam_crest", "color": "#16a34a", "status": "STABLE_BELOW_2SIGMA", "mechanism": "No irreversible LOS trend above ±10.8 mm/yr (2sigma dam floor)", "n_px": 637, "vel_rel": -8.57, "lodo": "[-8.82, -8.17]", "ci95": "[-9.64, -7.39]", "accel": -2.16, "p_accel": 0.3895, "vel_up": -8.78, "vel_ew": -3.07, "r_hydro": -0.14, "limit_2s": 10.76, "opt_z": -0.09}, "geometry": {"type": "Polygon", "coordinates": [[[68.4198, 40.3602], [68.4222, 40.3602], [68.4222, 40.334], [68.4388, 40.3204], [68.4368, 40.319], [68.4198, 40.3332], [68.4198, 40.3602]]]}}, {"type": "Feature", "properties": {"site_id": "sardoba_breach_2020", "site_name": "Сардобинская плотина (прорыв 2020-05-01)", "zone_id": "sardoba_urban_south", "zone_name": "Stable Urban Control South (compact village, ~3.5 km SW of NW corner)", "role": "urban_control", "color": "#16a34a", "status": "STABLE_BELOW_2SIGMA", "mechanism": "No irreversible LOS trend above ±10.8 mm/yr (2sigma dam floor)", "n_px": 1120, "vel_rel": 0.05, "lodo": "[0.0, 0.03]", "ci95": "[-0.03, 0.08]", "accel": 0.2, "p_accel": 0.183, "vel_up": 0.0, "vel_ew": 0.0, "r_hydro": -0.049, "limit_2s": 10.76, "opt_z": -0.33}, "geometry": {"type": "Polygon", "coordinates": [[[68.408, 40.2965], [68.4245, 40.2965], [68.4245, 40.308], [68.408, 40.308], [68.408, 40.2965]]]}}, {"type": "Feature", "properties": {"site_id": "sardoba_breach_2020", "site_name": "Сардобинская плотина (прорыв 2020-05-01)", "zone_id": "sardoba_dry_ctrl_west", "zone_name": "Stable Natural Dry Clay/Steppe Control West (~1.5 km W of Dam, inside S1 swath)", "role": "natural_control", "color": "#16a34a", "status": "STABLE_BELOW_2SIGMA", "mechanism": "No irreversible LOS trend above ±10.8 mm/yr (2sigma dam floor)", "n_px": 1620, "vel_rel": -0.27, "lodo": "[-0.67, -0.03]", "ci95": "[-1.75, 0.79]", "accel": -2.98, "p_accel": 0.3339, "vel_up": 0.42, "vel_ew": -1.07, "r_hydro": -0.376, "limit_2s": 10.76, "opt_z": 0.18}, "geometry": {"type": "Polygon", "coordinates": [[[68.392, 40.34], [68.414, 40.34], [68.414, 40.354], [68.392, 40.354], [68.392, 40.34]]]}}, {"type": "Feature", "properties": {"site_id": "sardoba_breach_2020", "site_name": "Сардобинская плотина (прорыв 2020-05-01)", "zone_id": "sardoba_ag_fields", "zone_name": "Irrigated Agricultural Fields West (false-alarm stress test)", "role": "cropland_control", "color": "#16a34a", "status": "STABLE_BELOW_2SIGMA", "mechanism": "No irreversible LOS trend above ±10.8 mm/yr (2sigma dam floor)", "n_px": 7891, "vel_rel": -4.76, "lodo": "[-4.85, -4.37]", "ci95": "[-5.82, -3.43]", "accel": 1.43, "p_accel": 0.4381, "vel_up": -6.22, "vel_ew": 0.02, "r_hydro": 0.324, "limit_2s": 10.76, "opt_z": 0.29}, "geometry": {"type": "Polygon", "coordinates": [[[68.345, 40.3], [68.395, 40.3], [68.395, 40.335], [68.345, 40.335], [68.345, 40.3]]]}}, {"type": "Feature", "properties": {"site_id": "shardara_dam", "site_name": "Шардаринская плотина (5.2 млрд м³, Сырдарья)", "zone_id": "shardara_main_dam", "zone_name": "Shardara Main Embankment Dam & HPP Spillway (5.3 km)", "role": "dam_crest", "color": "#16a34a", "status": "STABLE_BELOW_2SIGMA", "mechanism": "No irreversible LOS trend above ±6.6 mm/yr (2sigma dam floor)", "n_px": 621, "vel_rel": -0.89, "lodo": "[-1.25, -0.46]", "ci95": "[-2.53, 0.24]", "accel": -0.87, "p_accel": 0.4547, "vel_up": 3.69, "vel_ew": -5.72, "r_hydro": 0.073, "limit_2s": 6.61, "opt_z": -0.26}, "geometry": {"type": "Polygon", "coordinates": [[[67.91, 41.2522], [67.9605, 41.245], [67.9685, 41.2484], [67.967, 41.25], [67.96, 41.247], [67.91, 41.2542], [67.91, 41.2522]]]}}, {"type": "Feature", "properties": {"site_id": "shardara_dam", "site_name": "Шардаринская плотина (5.2 млрд м³, Сырдарья)", "zone_id": "shardara_urban_ctrl", "zone_name": "Stable Urban Control (Central Shardara Town, ~2 km NE of HPP)", "role": "urban_control", "color": "#16a34a", "status": "STABLE_BELOW_2SIGMA", "mechanism": "No irreversible LOS trend above ±6.6 mm/yr (2sigma dam floor)", "n_px": 3604, "vel_rel": 0.11, "lodo": "[-0.22, -0.18]", "ci95": "[-0.29, -0.11]", "accel": -0.17, "p_accel": 0.0588, "vel_up": 0.0, "vel_ew": 0.0, "r_hydro": -0.155, "limit_2s": 6.61, "opt_z": 0.51}, "geometry": {"type": "Polygon", "coordinates": [[[67.975, 41.256], [68.005, 41.256], [68.005, 41.278], [67.975, 41.278], [67.975, 41.256]]]}}, {"type": "Feature", "properties": {"site_id": "shardara_dam", "site_name": "Шардаринская плотина (5.2 млрд м³, Сырдарья)", "zone_id": "shardara_natural_ctrl", "zone_name": "Stable Natural Steppe Control (Dry Plateau East of Town)", "role": "natural_control", "color": "#16a34a", "status": "STABLE_BELOW_2SIGMA", "mechanism": "No irreversible LOS trend above ±6.6 mm/yr (2sigma dam floor)", "n_px": 3221, "vel_rel": 0.59, "lodo": "[0.44, 1.46]", "ci95": "[-1.09, 2.13]", "accel": -6.99, "p_accel": 0.0147, "vel_up": 1.78, "vel_ew": -0.64, "r_hydro": 0.085, "limit_2s": 6.61, "opt_z": 0.73}, "geometry": {"type": "Polygon", "coordinates": [[[68.015, 41.268], [68.045, 41.268], [68.045, 41.288], [68.015, 41.288], [68.015, 41.268]]]}}, {"type": "Feature", "properties": {"site_id": "shardara_dam", "site_name": "Шардаринская плотина (5.2 млрд м³, Сырдарья)", "zone_id": "shardara_ag_west", "zone_name": "Irrigated Agricultural Fields (Kyzylkum Canal NW of Dam)", "role": "cropland_control", "color": "#16a34a", "status": "STABLE_BELOW_2SIGMA", "mechanism": "No irreversible LOS trend above ±6.6 mm/yr (2sigma dam floor)", "n_px": 1912, "vel_rel": -2.67, "lodo": "[-3.05, -2.49]", "ci95": "[-4.07, -1.69]", "accel": -2.44, "p_accel": 0.1069, "vel_up": 2.16, "vel_ew": -5.54, "r_hydro": 0.001, "limit_2s": 6.61, "opt_z": 1.19}, "geometry": {"type": "Polygon", "coordinates": [[[67.91, 41.265], [67.926, 41.265], [67.926, 41.292], [67.91, 41.292], [67.91, 41.265]]]}}, {"type": "Feature", "properties": {"site_id": "aktogay_mine", "site_name": "Актогай ГОК (KAZ Minerals — карьер + хвостохранилище)", "zone_id": "aktogay_tsf_dam", "zone_name": "Aktogay Tailings Storage Facility Southern Embankment Dam", "role": "dam_crest", "color": "#f97316", "status": "ACTIVE_EARTHWORKS_OR_MINING", "mechanism": "Significant motion (-17.0 mm/yr, Vertical-dominated (Up=-19.7, EW=+1.3 mm/yr)) with strong S2 optical change (z=+6.00) [partial QC: 25% nTri==0, 410 clean px]", "n_px": 410, "vel_rel": -16.97, "lodo": "[-17.65, -16.57]", "ci95": "[-19.45, -14.74]", "accel": -0.73, "p_accel": 0.4818, "vel_up": -19.72, "vel_ew": 1.33, "r_hydro": null, "limit_2s": 1.37, "opt_z": 6.0}, "geometry": {"type": "Polygon", "coordinates": [[[79.852, 46.905], [79.865, 46.8935], [79.888, 46.889], [79.915, 46.8915], [79.942, 46.8985], [79.951, 46.9045], [79.9485, 46.907], [79.94, 46.9012], [79.915, 46.8942], [79.888, 46.8918], [79.867, 46.8962], [79.855, 46.907], [79.852, 46.905]]]}}, {"type": "Feature", "properties": {"site_id": "aktogay_mine", "site_name": "Актогай ГОК (KAZ Minerals — карьер + хвостохранилище)", "zone_id": "aktogay_tsf_beach", "zone_name": "Aktogay TSF Tailings Deposition Beach / Pond Interior", "role": "beach_pond", "color": "#f97316", "status": "ACTIVE_EARTHWORKS_OR_MINING", "mechanism": "Significant motion (-3.5 mm/yr, Vertical-dominated (Up=-1.7, EW=-1.0 mm/yr)) with strong S2 optical change (z=+6.00) [partial QC: 13% nTri==0, 1109 clean px]", "n_px": 1109, "vel_rel": -3.55, "lodo": "[-4.34, -3.1]", "ci95": "[-5.82, -0.72]", "accel": -11.69, "p_accel": 0.296, "vel_up": -1.73, "vel_ew": -1.03, "r_hydro": null, "limit_2s": 1.37, "opt_z": 6.0}, "geometry": {"type": "Polygon", "coordinates": [[[79.858, 46.906], [79.872, 46.8975], [79.915, 46.896], [79.942, 46.9035], [79.928, 46.9195], [79.885, 46.9195], [79.858, 46.914], [79.858, 46.906]]]}}, {"type": "Feature", "properties": {"site_id": "aktogay_mine", "site_name": "Актогай ГОК (KAZ Minerals — карьер + хвостохранилище)", "zone_id": "aktogay_open_pit", "zone_name": "Aktogay Copper Open Pit & Active Benches", "role": "open_pit", "color": "#16a34a", "status": "STABLE_BELOW_2SIGMA", "mechanism": "No irreversible LOS trend above ±1.4 mm/yr (2sigma dam floor)", "n_px": 4192, "vel_rel": -1.81, "lodo": "[-2.47, -1.96]", "ci95": "[-3.1, -1.1]", "accel": -8.49, "p_accel": 0.1982, "vel_up": -2.63, "vel_ew": 2.08, "r_hydro": null, "limit_2s": 1.37, "opt_z": 1.43}, "geometry": {"type": "Polygon", "coordinates": [[[79.955, 46.958], [79.998, 46.958], [79.998, 46.984], [79.955, 46.984], [79.955, 46.958]]]}}, {"type": "Feature", "properties": {"site_id": "aktogay_mine", "site_name": "Актогай ГОК (KAZ Minerals — карьер + хвостохранилище)", "zone_id": "aktogay_plant_ctrl", "zone_name": "Aktogay Concentrator Plant & Buildings (Industrial Hard Targets)", "role": "urban_control", "color": "#16a34a", "status": "STABLE_BELOW_2SIGMA", "mechanism": "No irreversible LOS trend above ±1.4 mm/yr (2sigma dam floor)", "n_px": 2366, "vel_rel": 0.04, "lodo": "[0.04, 0.08]", "ci95": "[-0.04, 0.16]", "accel": 0.58, "p_accel": 0.3048, "vel_up": -0.0, "vel_ew": 0.0, "r_hydro": null, "limit_2s": 1.37, "opt_z": 0.65}, "geometry": {"type": "Polygon", "coordinates": [[[79.925, 46.943], [79.953, 46.943], [79.953, 46.959], [79.925, 46.959], [79.925, 46.943]]]}}, {"type": "Feature", "properties": {"site_id": "aktogay_mine", "site_name": "Актогай ГОК (KAZ Minerals — карьер + хвостохранилище)", "zone_id": "aktogay_natural_ctrl", "zone_name": "Stable Semi-Arid Steppe Control (~5 km NW of Mine)", "role": "natural_control", "color": "#16a34a", "status": "STABLE_BELOW_2SIGMA", "mechanism": "No irreversible LOS trend above ±1.4 mm/yr (2sigma dam floor)", "n_px": 10463, "vel_rel": 1.69, "lodo": "[1.05, 2.06]", "ci95": "[-0.55, 3.7]", "accel": -19.3, "p_accel": 0.1764, "vel_up": 0.66, "vel_ew": 1.89, "r_hydro": null, "limit_2s": 1.37, "opt_z": -0.17}, "geometry": {"type": "Polygon", "coordinates": [[[79.86, 47.015], [79.92, 47.015], [79.92, 47.048], [79.86, 47.048], [79.86, 47.015]]]}}, {"type": "Feature", "properties": {"site_id": "kostanay_ssgpo_karatomar", "site_name": "Костанай (ССГПО хвосты + Каратомар + Соколовско-Сарбайские карьеры)", "zone_id": "ssgpo_crest", "zone_name": "ССГПО: гребень дамбы (отсек №1 + перемычка)", "role": "dam_crest", "color": "#16a34a", "status": "STABLE_BELOW_2SIGMA", "mechanism": "No irreversible LOS trend above ±12.0 mm/yr (2sigma dam floor)", "n_px": 665, "vel_rel": 0.46, "lodo": "[0.44, 0.9]", "ci95": "[-0.63, 1.74]", "accel": 3.28, "p_accel": 0.2681, "vel_up": null, "vel_ew": null, "r_hydro": -0.22, "limit_2s": 12.01, "opt_z": 1.82}, "geometry": {"type": "Polygon", "coordinates": [[[63.196156601735616, 53.03772412541349], [63.20599819722789, 53.0418073619391], [63.271834184720184, 53.04089567485992], [63.27321070882772, 53.02659868317278], [63.23011748864802, 53.026396039193024], [63.20618834412668, 53.02130465626464], [63.19551487767154, 53.03291064427138], [63.196156601735616, 53.03772412541349]], [[63.20677703344766, 53.02224030481627], [63.22989556381249, 53.02715907615431], [63.2718682477426, 53.027356722495334], [63.270636289998336, 53.04014828614055], [63.20637937705596, 53.04103790019083], [63.19737190396154, 53.03730077448716], [63.1968089999949, 53.0330794239984], [63.20677703344766, 53.02224030481627]]]}}, {"type": "Feature", "properties": {"site_id": "kostanay_ssgpo_karatomar", "site_name": "Костанай (ССГПО хвосты + Каратомар + Соколовско-Сарбайские карьеры)", "zone_id": "ssgpo_slope", "zone_name": "ССГПО: низовой откос дамбы (отсек №1)", "role": "dam_slope", "color": "#16a34a", "status": "STABLE_BELOW_2SIGMA", "mechanism": "No irreversible LOS trend above ±12.0 mm/yr (2sigma dam floor)", "n_px": 729, "vel_rel": -0.9, "lodo": "[-0.92, -0.5]", "ci95": "[-1.81, 0.33]", "accel": -1.55, "p_accel": 0.2827, "vel_up": null, "vel_ew": null, "r_hydro": -0.216, "limit_2s": 12.01, "opt_z": 1.61}, "geometry": {"type": "Polygon", "coordinates": [[[63.205594580298076, 53.04262208471735], [63.27310258900217, 53.04168701431285], [63.27349998678523, 53.0375592910262], [63.27349998612739, 53.025790926208664], [63.23035245939156, 53.025588117155465], [63.205565053836885, 53.02031396619869], [63.19414464148301, 53.03273192096469], [63.1948697851708, 53.03817236579441], [63.205594580298076, 53.04262208471735]], [[63.23011748864802, 53.026396039193024], [63.27321070882772, 53.02659868317278], [63.271834184720184, 53.04089567485992], [63.20599819722789, 53.0418073619391], [63.196156601735616, 53.03772412541349], [63.19551487767154, 53.03291064427138], [63.20618834412668, 53.02130465626464], [63.23011748864802, 53.026396039193024]]]}}, {"type": "Feature", "properties": {"site_id": "kostanay_ssgpo_karatomar", "site_name": "Костанай (ССГПО хвосты + Каратомар + Соколовско-Сарбайские карьеры)", "zone_id": "ssgpo_toe", "zone_name": "ССГПО: подошва и бермы дамбы (отсек №1)", "role": "dam_toe", "color": "#16a34a", "status": "STABLE_BELOW_2SIGMA", "mechanism": "No irreversible LOS trend above ±12.0 mm/yr (2sigma dam floor)", "n_px": 757, "vel_rel": -1.07, "lodo": "[-1.21, -0.79]", "ci95": "[-2.09, 0.05]", "accel": -5.28, "p_accel": 0.0985, "vel_up": null, "vel_ew": null, "r_hydro": -0.132, "limit_2s": 12.01, "opt_z": 0.74}, "geometry": {"type": "Polygon", "coordinates": [[[63.205146099237076, 53.04352733052865], [63.27349999056992, 53.0425805764958], [63.27349998678523, 53.0375592910262], [63.27310258900217, 53.04168701431285], [63.205594580298076, 53.04262208471735], [63.1948697851708, 53.03817236579441], [63.19414464148301, 53.03273192096469], [63.205565053836885, 53.02031396619869], [63.23035245939156, 53.025588117155465], [63.27349998612739, 53.025790926208664], [63.273499986550306, 53.024891965503336], [63.23061352774937, 53.02469042534017], [63.20487254262191, 53.01921319540073], [63.192622170072944, 53.03253332098313], [63.193439957655535, 53.038670394326], [63.205146099237076, 53.04352733052865]]]}}, {"type": "Feature", "properties": {"site_id": "kostanay_ssgpo_karatomar", "site_name": "Костанай (ССГПО хвосты + Каратомар + Соколовско-Сарбайские карьеры)", "zone_id": "ssgpo_beach_pond", "zone_name": "ССГПО: влажный пляж и прудок (внутри отсека №1)", "role": "beach_pond", "color": "#64748b", "status": "INCONCLUSIVE_QC", "mechanism": "Insufficient phase closure (17.1% nTri==0, 646 QC px) or coherence (0.62)", "n_px": 646, "vel_rel": -19.86, "lodo": "[-20.68, -20.24]", "ci95": "[-21.68, -19.32]", "accel": 3.67, "p_accel": 0.028, "vel_up": null, "vel_ew": null, "r_hydro": -0.238, "limit_2s": 12.01, "opt_z": 2.57}, "geometry": {"type": "Polygon", "coordinates": [[[63.1985, 53.0335], [63.202, 53.0385], [63.2685, 53.0392], [63.2695, 53.0285], [63.207, 53.0252], [63.1985, 53.0335]]]}}, {"type": "Feature", "properties": {"site_id": "kostanay_ssgpo_karatomar", "site_name": "Костанай (ССГПО хвосты + Каратомар + Соколовско-Сарбайские карьеры)", "zone_id": "karatomarskoe_dam", "zone_name": "Плотина Каратомарского вдхр. (гребень + откос)", "role": "dam_ref", "color": "#0284c7", "status": "STABLE_HYDRO_ELASTIC", "mechanism": "Within 2sigma (±12.0 mm/yr); reversible water-load breathing (r=-0.57)", "n_px": 130, "vel_rel": 0.02, "lodo": "[-0.09, 0.37]", "ci95": "[-0.9, 1.21]", "accel": 1.28, "p_accel": 0.2885, "vel_up": null, "vel_ew": null, "r_hydro": -0.574, "limit_2s": 12.01, "opt_z": 0.22}, "geometry": {"type": "Polygon", "coordinates": [[[63.0442, 52.9122], [63.0522, 52.9088], [63.0596, 52.9052], [63.061, 52.9068], [63.0534, 52.9105], [63.0454, 52.9138], [63.0442, 52.9122]]]}}, {"type": "Feature", "properties": {"site_id": "kostanay_ssgpo_karatomar", "site_name": "Костанай (ССГПО хвосты + Каратомар + Соколовско-Сарбайские карьеры)", "zone_id": "ctrl_stable_north", "zone_name": "Стабильный контроль #1 (степь/дороги, ~4 км к С от ССГПО)", "role": "stable_ctrl", "color": "#16a34a", "status": "STABLE_BELOW_2SIGMA", "mechanism": "No irreversible LOS trend above ±12.0 mm/yr (2sigma dam floor)", "n_px": 735, "vel_rel": 1.41, "lodo": "[1.03, 1.58]", "ci95": "[-0.02, 2.69]", "accel": -12.03, "p_accel": 0.0013, "vel_up": null, "vel_ew": null, "r_hydro": 0.274, "limit_2s": 12.01, "opt_z": 0.63}, "geometry": {"type": "Polygon", "coordinates": [[[63.225, 53.072], [63.245, 53.072], [63.245, 53.082], [63.225, 53.082], [63.225, 53.072]]]}}, {"type": "Feature", "properties": {"site_id": "kostanay_ssgpo_karatomar", "site_name": "Костанай (ССГПО хвосты + Каратомар + Соколовско-Сарбайские карьеры)", "zone_id": "ctrl_stable_east", "zone_name": "Стабильный контроль #2 (суша/постройки, ~4 км к В от ССГПО)", "role": "stable_ctrl", "color": "#16a34a", "status": "STABLE_BELOW_2SIGMA", "mechanism": "No irreversible LOS trend above ±12.0 mm/yr (2sigma dam floor) [partial QC: 42% nTri==0, 388 clean px]", "n_px": 388, "vel_rel": -0.37, "lodo": "[-1.6, -1.01]", "ci95": "[-2.67, 0.35]", "accel": -22.96, "p_accel": 0.0, "vel_up": null, "vel_ew": null, "r_hydro": 0.178, "limit_2s": 12.01, "opt_z": 0.55}, "geometry": {"type": "Polygon", "coordinates": [[[63.345, 53.03], [63.365, 53.03], [63.365, 53.04], [63.345, 53.04], [63.345, 53.03]]]}}, {"type": "Feature", "properties": {"site_id": "kostanay_ssgpo_karatomar", "site_name": "Костанай (ССГПО хвосты + Каратомар + Соколовско-Сарбайские карьеры)", "zone_id": "ctrl_rudny_urban", "zone_name": "Контроль г. Рудный (капитальная застройка)", "role": "urban_control", "color": "#16a34a", "status": "STABLE_BELOW_2SIGMA", "mechanism": "No irreversible LOS trend above ±12.0 mm/yr (2sigma dam floor)", "n_px": 734, "vel_rel": -0.03, "lodo": "[-0.01, -0.0]", "ci95": "[-0.03, 0.02]", "accel": -0.03, "p_accel": 0.1157, "vel_up": null, "vel_ew": null, "r_hydro": 0.457, "limit_2s": 12.01, "opt_z": -0.06}, "geometry": {"type": "Polygon", "coordinates": [[[63.1205, 52.959], [63.1475, 52.959], [63.1475, 52.9648], [63.1205, 52.9648], [63.1205, 52.959]]]}}]};
+<div class="hud" id="hud">
+  <div class="hud-header">
+    <div>
+      <div class="hud-title">KZ-GeoInSAR — Satellite Dam &amp; Tailings Screening</div>
+      <div class="hud-sub">
+        Multi-sensor <strong>Sentinel-1 (2D SBAS)</strong> + <strong>2026 NISAR L-band</strong> + <strong>Sentinel-2</strong> deformation audit across 4 Central Asian dams &amp; mines. Click a site below, then click any polygon for exact metrics.
+      </div>
+    </div>
+    <button class="collapse-btn" id="toggleHudBtn" onclick="toggleHud()">Hide</button>
+  </div>
+
+  <div id="hudBody">
+    <div class="site-grid">
+      <button class="site-btn active" id="btn-sardoba" onclick="focusSite('sardoba')">
+        <span class="s-name">1. Sardoba Dam (UZ)</span>
+        <span class="s-meta"><span class="badge b-red">CREEP</span>−21.3 mm/yr Up (2018–20)</span>
+      </button>
+      <button class="site-btn" id="btn-shardara" onclick="focusSite('shardara')">
+        <span class="s-name">2. Shardara Mega-Dam</span>
+        <span class="s-meta"><span class="badge b-green">STABLE</span>−0.9 mm/yr LOS (2025–26)</span>
+      </button>
+      <button class="site-btn" id="btn-aktogay" onclick="focusSite('aktogay')">
+        <span class="s-name">3. Aktogay Mine &amp; TSF</span>
+        <span class="s-meta"><span class="badge b-orange">ACTIVE</span>−19.7 mm/yr Up + NISAR</span>
+      </button>
+      <button class="site-btn" id="btn-kostanay" onclick="focusSite('kostanay')">
+        <span class="s-name">4. Kostanay SSGPO</span>
+        <span class="s-meta"><span class="badge b-blue">STABLE</span>1D + NISAR 2D (2025–26)</span>
+      </button>
+      <button class="site-btn overview" id="btn-overview" onclick="focusSite('overview')">
+        <span class="s-name">View All 4 Sites (Kazakhstan &amp; Uzbekistan Overview)</span>
+      </button>
+    </div>
+
+    <div class="brief-box" id="siteBrief"></div>
+
+    <div class="hud-footer">
+      <span>Screening tool · Not a structural safety certification</span>
+      <a href="https://github.com/knspvd98/kz-geohazard-insar" target="_blank" rel="noopener">GitHub &amp; Paper Data &rarr;</a>
+    </div>
+  </div>
+</div>
+
+<div class="legend">
+  <div class="legend-title">Polygon Attribution</div>
+  <div><span class="dot" style="background:#dc2626"></span>Silent Geotechnical Creep</div>
+  <div><span class="dot" style="background:#f97316"></span>Active Earthworks / Tailings</div>
+  <div><span class="dot" style="background:#0284c7"></span>Stable (Hydro-Elastic / Ref)</div>
+  <div><span class="dot" style="background:#16a34a"></span>Stable (&lt; 2&sigma; Site Noise Floor)</div>
+  <div><span class="dot" style="background:#64748b"></span>Inconclusive QC (Wet / Low Coh)</div>
+</div>
+
+<script>
+const esriSat = L.tileLayer(
+  'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+  { attribution: 'Imagery &copy; Esri, Maxar, Earthstar Geographics', maxZoom: 18 }
+);
+const esriLabels = L.tileLayer(
+  'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+  { attribution: 'Labels &copy; Esri', maxZoom: 18, opacity: 0.9 }
+);
+const satWithLabels = L.layerGroup([esriSat, esriLabels]);
+
+const osmLight = L.tileLayer(
+  'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+  { attribution: '&copy; OpenStreetMap contributors', maxZoom: 19 }
+);
+
+const esriTopo = L.tileLayer(
+  'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
+  { attribution: 'Tiles &copy; Esri World Topo Map', maxZoom: 18 }
+);
+
+const map = L.map('map', {
+  center: [40.345, 68.425],
+  zoom: 13,
+  layers: [satWithLabels]
+});
+
+L.control.layers(
+  {
+    'Satellite + Labels (Esri)': satWithLabels,
+    'Satellite Clean (Esri)': esriSat,
+    'Light Map (OpenStreetMap)': osmLight,
+    'Topographic (Esri)': esriTopo
+  },
+  null,
+  { position: 'topright' }
+).addTo(map);
+
+const SITES_META = {
+  sardoba: {
+    center: [40.345, 68.425], zoom: 13, color: '#dc2626',
+    brief: '<strong>Sardoba Reservoir Dam (Pre-Breach Benchmark, Nov 2018 – Apr 2020):</strong> Northern breach wall subsided persistently at <strong>&minus;21.3 mm/yr vertical</strong> (&minus;18.4 mm/yr DESC LOS; HST irreversible creep &Delta;R&sup2;<sub>Time</sub> = 0.895) with zero Sentinel-2 surface change (z = &minus;0.09). Causal CUSUM flagged the wall 13.5 months before the May 1, 2020 collapse.'
+  },
+  shardara: {
+    center: [41.262, 67.968], zoom: 13, color: '#16a34a',
+    brief: '<strong>Shardara Mega-Dam (5.2 km&sup3; Syr Darya, Apr 2025 – Dec 2026):</strong> Main 5.3 km embankment is <strong>stable below the &plusmn;6.6 mm/yr site 2&sigma; noise floor</strong> (&minus;0.89 mm/yr DESC LOS; zero irreversible creep in fixed-0d HST). OPERA L4 tropospheric correction cut scene velocity noise by 2.1&times; vs empirical height correlation.'
+  },
+  aktogay: {
+    center: [46.945, 79.935], zoom: 12, color: '#ea580c',
+    brief: '<strong>Aktogay Copper Mine &amp; TSF (East Kazakhstan, May 2025 – Dec 2026):</strong> Southern TSF embankment settles vertically at <strong>&minus;19.7 mm/yr</strong> with strong Sentinel-2 earthworks change (z = +6.0). Cross-validated against early <strong>2026 NASA&ndash;ISRO NISAR L-band</strong> (&minus;9.5 mm NISAR vs &minus;8.9 mm Sentinel-1 over Jul&ndash;Nov 2026).'
+  },
+  kostanay: {
+    center: [53.005, 63.205], zoom: 11, color: '#0284c7',
+    brief: '<strong>Kostanay SSGPO Tailings &amp; Karatomar Dam (North Kazakhstan, Apr 2025 – Dec 2026):</strong> Harsh-winter stress test. Both SSGPO dry crest (+0.46 mm/yr) and Karatomar dam (+0.02 mm/yr) are below &plusmn;12.0 mm/yr 2&sigma;. Wet pond interior is flagged <strong>Inconclusive QC</strong> (17% phase closure). Combined S1 DESC + 2026 NISAR ASC unlocks cross-sensor 2D pit deformation.'
+  },
+  overview: {
+    center: [46.8, 70.5], zoom: 5, color: '#0f172a',
+    brief: '<strong>All 4 Benchmark Sites (Central Asia, 2018&ndash;2026):</strong> Spanning arid southern reservoirs (Sardoba, Shardara), semi-arid copper mining (Aktogay), and snow-dominated northern iron-ore/water infrastructure (Kostanay). Click any dark pin on the map or a button above to zoom in.'
+  }
+};
+
+const data = {
+  "type": "FeatureCollection",
+  "features": [
+    {"type": "Feature", "properties": {"site_id": "sardoba_breach_2020", "site_name": "Sardoba Dam (Pre-Breach Benchmark, 2018–2020)", "zone_id": "sardoba_north_dam", "zone_name": "Sardoba Northern Embankment (PK 6–10, May 1 2020 breach wall)", "role": "Dam Crest", "color": "#dc2626", "status": "SILENT_GEOTECHNICAL_CREEP", "mechanism": "Persistent vertical subsidence (−21.3 mm/yr Up, −18.4 mm/yr LOS) on optically undisturbed crest (S2 z = −0.09); partial QC (49% nTri==0, 450 clean px).", "n_px": 450, "vel_rel": -18.39, "lodo": "[-19.37, -18.66]", "ci95": "[-20.83, -17.52]", "accel": -0.31, "p_accel": 0.5805, "vel_up": -21.32, "vel_ew": -4.11, "r_hydro": -0.052, "limit_2s": 10.76, "opt_z": -0.09}, "geometry": {"type": "Polygon", "coordinates": [[[68.4205, 40.3596], [68.4582, 40.3596], [68.4702, 40.3652], [68.4765, 40.3795], [68.474, 40.3806], [68.468, 40.3668], [68.4574, 40.3618], [68.4205, 40.3618], [68.4205, 40.3596]]]}},
+    {"type": "Feature", "properties": {"site_id": "sardoba_breach_2020", "site_name": "Sardoba Dam (Pre-Breach Benchmark, 2018–2020)", "zone_id": "sardoba_west_dam", "zone_name": "Sardoba Western Embankment (N–S & SW arm)", "role": "Dam Crest", "color": "#16a34a", "status": "STABLE_BELOW_2SIGMA", "mechanism": "Moderate subsidence (−8.6 mm/yr LOS, −8.8 mm/yr Up) remaining below site ±10.8 mm/yr 2σ dam noise floor.", "n_px": 637, "vel_rel": -8.57, "lodo": "[-8.82, -8.17]", "ci95": "[-9.64, -7.39]", "accel": -2.16, "p_accel": 0.3895, "vel_up": -8.78, "vel_ew": -3.07, "r_hydro": -0.14, "limit_2s": 10.76, "opt_z": -0.09}, "geometry": {"type": "Polygon", "coordinates": [[[68.4198, 40.3602], [68.4222, 40.3602], [68.4222, 40.334], [68.4388, 40.3204], [68.4368, 40.319], [68.4198, 40.3332], [68.4198, 40.3602]]]}},
+    {"type": "Feature", "properties": {"site_id": "sardoba_breach_2020", "site_name": "Sardoba Dam (Pre-Breach Benchmark, 2018–2020)", "zone_id": "sardoba_urban_south", "zone_name": "Stable Urban Control South (compact village, ~3.5 km SW)", "role": "Urban Reference", "color": "#16a34a", "status": "STABLE_BELOW_2SIGMA", "mechanism": "Local urban reference control (+0.05 mm/yr; 100% phase closure).", "n_px": 1120, "vel_rel": 0.05, "lodo": "[0.0, 0.03]", "ci95": "[-0.03, 0.08]", "accel": 0.2, "p_accel": 0.183, "vel_up": 0.0, "vel_ew": 0.0, "r_hydro": -0.049, "limit_2s": 10.76, "opt_z": -0.33}, "geometry": {"type": "Polygon", "coordinates": [[[68.408, 40.2965], [68.4245, 40.2965], [68.4245, 40.308], [68.408, 40.308], [68.408, 40.2965]]]}},
+    {"type": "Feature", "properties": {"site_id": "sardoba_breach_2020", "site_name": "Sardoba Dam (Pre-Breach Benchmark, 2018–2020)", "zone_id": "sardoba_dry_ctrl_west", "zone_name": "Natural Dry Clay/Steppe Control West (~1.5 km W of Dam)", "role": "Natural Placebo Control", "color": "#16a34a", "status": "STABLE_BELOW_2SIGMA", "mechanism": "Stable non-dam placebo control (−0.27 mm/yr LOS; HST ΔR²_Time = 0.012).", "n_px": 1620, "vel_rel": -0.27, "lodo": "[-0.67, -0.03]", "ci95": "[-1.75, 0.79]", "accel": -2.98, "p_accel": 0.3339, "vel_up": 0.42, "vel_ew": -1.07, "r_hydro": -0.376, "limit_2s": 10.76, "opt_z": 0.18}, "geometry": {"type": "Polygon", "coordinates": [[[68.392, 40.34], [68.414, 40.34], [68.414, 40.354], [68.392, 40.354], [68.392, 40.34]]]}},
+    {"type": "Feature", "properties": {"site_id": "sardoba_breach_2020", "site_name": "Sardoba Dam (Pre-Breach Benchmark, 2018–2020)", "zone_id": "sardoba_ag_fields", "zone_name": "Irrigated Agricultural Fields West (false-alarm stress test)", "role": "Cropland Control", "color": "#16a34a", "status": "STABLE_BELOW_2SIGMA", "mechanism": "Seasonal agricultural compaction (−4.8 mm/yr LOS) below ±10.8 mm/yr 2σ site floor.", "n_px": 7891, "vel_rel": -4.76, "lodo": "[-4.85, -4.37]", "ci95": "[-5.82, -3.43]", "accel": 1.43, "p_accel": 0.4381, "vel_up": -6.22, "vel_ew": 0.02, "r_hydro": 0.324, "limit_2s": 10.76, "opt_z": 0.29}, "geometry": {"type": "Polygon", "coordinates": [[[68.345, 40.3], [68.395, 40.3], [68.395, 40.335], [68.345, 40.335], [68.345, 40.3]]]}},
+
+    {"type": "Feature", "properties": {"site_id": "shardara_dam", "site_name": "Shardara Mega-Dam (5.2 km³ Syr Darya, 2025–2026)", "zone_id": "shardara_main_dam", "zone_name": "Shardara Main Embankment Dam & HPP Spillway (5.3 km)", "role": "Dam Crest", "color": "#16a34a", "status": "STABLE_BELOW_2SIGMA", "mechanism": "No irreversible LOS trend above ±6.6 mm/yr site 2σ floor (−0.89 mm/yr; fixed-0d HST ΔR²_Time = 0.000).", "n_px": 621, "vel_rel": -0.89, "lodo": "[-1.25, -0.46]", "ci95": "[-2.53, 0.24]", "accel": -0.87, "p_accel": 0.4547, "vel_up": 3.69, "vel_ew": -5.72, "r_hydro": 0.073, "limit_2s": 6.61, "opt_z": -0.26}, "geometry": {"type": "Polygon", "coordinates": [[[67.91, 41.2522], [67.9605, 41.245], [67.9685, 41.2484], [67.967, 41.25], [67.96, 41.247], [67.91, 41.2542], [67.91, 41.2522]]]}},
+    {"type": "Feature", "properties": {"site_id": "shardara_dam", "site_name": "Shardara Mega-Dam (5.2 km³ Syr Darya, 2025–2026)", "zone_id": "shardara_urban_ctrl", "zone_name": "Stable Urban Control (Central Shardara Town, ~2 km NE of HPP)", "role": "Urban Reference", "color": "#16a34a", "status": "STABLE_BELOW_2SIGMA", "mechanism": "Local urban reference control (+0.11 mm/yr; 94% phase closure).", "n_px": 3604, "vel_rel": 0.11, "lodo": "[-0.22, -0.18]", "ci95": "[-0.29, -0.11]", "accel": -0.17, "p_accel": 0.0588, "vel_up": 0.0, "vel_ew": 0.0, "r_hydro": -0.155, "limit_2s": 6.61, "opt_z": 0.51}, "geometry": {"type": "Polygon", "coordinates": [[[67.975, 41.256], [68.005, 41.256], [68.005, 41.278], [67.975, 41.278], [67.975, 41.256]]]}},
+    {"type": "Feature", "properties": {"site_id": "shardara_dam", "site_name": "Shardara Mega-Dam (5.2 km³ Syr Darya, 2025–2026)", "zone_id": "shardara_natural_ctrl", "zone_name": "Natural Steppe Placebo Control (Dry Plateau East of Town)", "role": "Natural Placebo Control", "color": "#16a34a", "status": "STABLE_BELOW_2SIGMA", "mechanism": "Stable non-dam placebo control (+0.59 mm/yr LOS; 92% phase closure).", "n_px": 3221, "vel_rel": 0.59, "lodo": "[0.44, 1.46]", "ci95": "[-1.09, 2.13]", "accel": -6.99, "p_accel": 0.0147, "vel_up": 1.78, "vel_ew": -0.64, "r_hydro": 0.085, "limit_2s": 6.61, "opt_z": 0.73}, "geometry": {"type": "Polygon", "coordinates": [[[68.015, 41.268], [68.045, 41.268], [68.045, 41.288], [68.015, 41.288], [68.015, 41.268]]]}},
+    {"type": "Feature", "properties": {"site_id": "shardara_dam", "site_name": "Shardara Mega-Dam (5.2 km³ Syr Darya, 2025–2026)", "zone_id": "shardara_ag_west", "zone_name": "Irrigated Agricultural Fields (Kyzylkum Canal NW of Dam)", "role": "Cropland Control", "color": "#16a34a", "status": "STABLE_BELOW_2SIGMA", "mechanism": "No irreversible LOS trend above ±6.6 mm/yr site 2σ floor (−2.67 mm/yr).", "n_px": 1912, "vel_rel": -2.67, "lodo": "[-3.05, -2.49]", "ci95": "[-4.07, -1.69]", "accel": -2.44, "p_accel": 0.1069, "vel_up": 2.16, "vel_ew": -5.54, "r_hydro": 0.001, "limit_2s": 6.61, "opt_z": 1.19}, "geometry": {"type": "Polygon", "coordinates": [[[67.91, 41.265], [67.926, 41.265], [67.926, 41.292], [67.91, 41.292], [67.91, 41.265]]]}},
+
+    {"type": "Feature", "properties": {"site_id": "aktogay_mine", "site_name": "Aktogay Copper Mine & TSF (East Kazakhstan, 2025–2026)", "zone_id": "aktogay_tsf_dam", "zone_name": "Aktogay Tailings Storage Facility Southern Containment Dam", "role": "Tailings Dam Crest", "color": "#f97316", "status": "ACTIVE_EARTHWORKS_OR_MINING", "mechanism": "Vertical-dominated consolidation (−19.7 mm/yr Up, +1.3 mm/yr EW) with strong Sentinel-2 surface change (z = +6.0); verified by 2026 NISAR L-band (−9.5 vs −8.9 mm S1).", "n_px": 410, "vel_rel": -16.97, "lodo": "[-17.65, -16.57]", "ci95": "[-19.45, -14.74]", "accel": -0.73, "p_accel": 0.4818, "vel_up": -19.72, "vel_ew": 1.33, "r_hydro": null, "limit_2s": 1.37, "opt_z": 6.0}, "geometry": {"type": "Polygon", "coordinates": [[[79.852, 46.905], [79.865, 46.8935], [79.888, 46.889], [79.915, 46.8915], [79.942, 46.8985], [79.951, 46.9045], [79.9485, 46.907], [79.94, 46.9012], [79.915, 46.8942], [79.888, 46.8918], [79.867, 46.8962], [79.855, 46.907], [79.852, 46.905]]]}},
+    {"type": "Feature", "properties": {"site_id": "aktogay_mine", "site_name": "Aktogay Copper Mine & TSF (East Kazakhstan, 2025–2026)", "zone_id": "aktogay_tsf_beach", "zone_name": "Aktogay TSF Tailings Deposition Beach / Pond Interior", "role": "Tailings Beach / Pond", "color": "#f97316", "status": "ACTIVE_EARTHWORKS_OR_MINING", "mechanism": "Active tailings deposition & consolidation (−3.6 mm/yr LOS) with strong Sentinel-2 surface change (z = +6.0); partial QC (13% nTri==0).", "n_px": 1109, "vel_rel": -3.55, "lodo": "[-4.34, -3.1]", "ci95": "[-5.82, -0.72]", "accel": -11.69, "p_accel": 0.296, "vel_up": -1.73, "vel_ew": -1.03, "r_hydro": null, "limit_2s": 1.37, "opt_z": 6.0}, "geometry": {"type": "Polygon", "coordinates": [[[79.858, 46.906], [79.872, 46.8975], [79.915, 46.896], [79.942, 46.9035], [79.928, 46.9195], [79.885, 46.9195], [79.858, 46.914], [79.858, 46.906]]]}},
+    {"type": "Feature", "properties": {"site_id": "aktogay_mine", "site_name": "Aktogay Copper Mine & TSF (East Kazakhstan, 2025–2026)", "zone_id": "aktogay_open_pit", "zone_name": "Aktogay Copper Open Pit & Active Benches", "role": "Open-Pit Mine", "color": "#16a34a", "status": "STABLE_BELOW_2SIGMA", "mechanism": "Pit-wide median (−1.8 mm/yr LOS, −2.6 mm/yr Up) near site noise floor; active excavation localized on steep benches.", "n_px": 4192, "vel_rel": -1.81, "lodo": "[-2.47, -1.96]", "ci95": "[-3.1, -1.1]", "accel": -8.49, "p_accel": 0.1982, "vel_up": -2.63, "vel_ew": 2.08, "r_hydro": null, "limit_2s": 1.37, "opt_z": 1.43}, "geometry": {"type": "Polygon", "coordinates": [[[79.955, 46.958], [79.998, 46.958], [79.998, 46.984], [79.955, 46.984], [79.955, 46.958]]]}},
+    {"type": "Feature", "properties": {"site_id": "aktogay_mine", "site_name": "Aktogay Copper Mine & TSF (East Kazakhstan, 2025–2026)", "zone_id": "aktogay_plant_ctrl", "zone_name": "Aktogay Concentrator Plant & Buildings (Industrial Hard Targets)", "role": "Industrial Reference", "color": "#16a34a", "status": "STABLE_BELOW_2SIGMA", "mechanism": "Local hard-target reference (+0.04 mm/yr LOS; 0.0 / 0.0 mm/yr 2D).", "n_px": 2366, "vel_rel": 0.04, "lodo": "[0.04, 0.08]", "ci95": "[-0.04, 0.16]", "accel": 0.58, "p_accel": 0.3048, "vel_up": 0.0, "vel_ew": 0.0, "r_hydro": null, "limit_2s": 1.37, "opt_z": 0.65}, "geometry": {"type": "Polygon", "coordinates": [[[79.925, 46.943], [79.953, 46.943], [79.953, 46.959], [79.925, 46.959], [79.925, 46.943]]]}},
+    {"type": "Feature", "properties": {"site_id": "aktogay_mine", "site_name": "Aktogay Copper Mine & TSF (East Kazakhstan, 2025–2026)", "zone_id": "aktogay_natural_ctrl", "zone_name": "Stable Semi-Arid Steppe Control (~5 km NW of Mine)", "role": "Natural Steppe Control", "color": "#16a34a", "status": "STABLE_BELOW_2SIGMA", "mechanism": "Stable semi-arid steppe reference (+1.69 mm/yr LOS; +0.66 mm/yr Up).", "n_px": 10463, "vel_rel": 1.69, "lodo": "[1.05, 2.06]", "ci95": "[-0.55, 3.7]", "accel": -19.3, "p_accel": 0.1764, "vel_up": 0.66, "vel_ew": 1.89, "r_hydro": null, "limit_2s": 1.37, "opt_z": -0.17}, "geometry": {"type": "Polygon", "coordinates": [[[79.86, 47.015], [79.92, 47.015], [79.92, 47.048], [79.86, 47.048], [79.86, 47.015]]]}},
+
+    {"type": "Feature", "properties": {"site_id": "kostanay_ssgpo_karatomar", "site_name": "Kostanay SSGPO Tailings & Karatomar Dam (North Kazakhstan, 2025–2026)", "zone_id": "ssgpo_crest", "zone_name": "SSGPO Tailings Dam Crest (Cell #1 & Divider Embankment)", "role": "Tailings Dam Crest", "color": "#16a34a", "status": "STABLE_BELOW_2SIGMA", "mechanism": "No irreversible LOS trend above ±12.0 mm/yr winter-constrained 2σ floor (+0.46 mm/yr; 1D DESC).", "n_px": 665, "vel_rel": 0.46, "lodo": "[0.44, 0.9]", "ci95": "[-0.63, 1.74]", "accel": 3.28, "p_accel": 0.2681, "vel_up": null, "vel_ew": null, "r_hydro": -0.22, "limit_2s": 12.01, "opt_z": 1.82}, "geometry": {"type": "Polygon", "coordinates": [[[63.196156601735616, 53.03772412541349], [63.20599819722789, 53.0418073619391], [63.271834184720184, 53.04089567485992], [63.27321070882772, 53.02659868317278], [63.23011748864802, 53.026396039193024], [63.20618834412668, 53.02130465626464], [63.19551487767154, 53.03291064427138], [63.196156601735616, 53.03772412541349]], [[63.20677703344766, 53.02224030481627], [63.22989556381249, 53.02715907615431], [63.2718682477426, 53.027356722495334], [63.270636289998336, 53.04014828614055], [63.20637937705596, 53.04103790019083], [63.19737190396154, 53.03730077448716], [63.1968089999949, 53.0330794239984], [63.20677703344766, 53.02224030481627]]]}},
+    {"type": "Feature", "properties": {"site_id": "kostanay_ssgpo_karatomar", "site_name": "Kostanay SSGPO Tailings & Karatomar Dam (North Kazakhstan, 2025–2026)", "zone_id": "ssgpo_slope", "zone_name": "SSGPO Downstream Embankment Slope (Cell #1)", "role": "Dam Downstream Slope", "color": "#16a34a", "status": "STABLE_BELOW_2SIGMA", "mechanism": "No irreversible LOS trend above ±12.0 mm/yr site 2σ floor (−0.90 mm/yr; 1D DESC).", "n_px": 729, "vel_rel": -0.9, "lodo": "[-0.92, -0.5]", "ci95": "[-1.81, 0.33]", "accel": -1.55, "p_accel": 0.2827, "vel_up": null, "vel_ew": null, "r_hydro": -0.216, "limit_2s": 12.01, "opt_z": 1.61}, "geometry": {"type": "Polygon", "coordinates": [[[63.205594580298076, 53.04262208471735], [63.27310258900217, 53.04168701431285], [63.27349998678523, 53.0375592910262], [63.27349998612739, 53.025790926208664], [63.23035245939156, 53.025588117155465], [63.205565053836885, 53.02031396619869], [63.19414464148301, 53.03273192096469], [63.1948697851708, 53.03817236579441], [63.205594580298076, 53.04262208471735]], [[63.23011748864802, 53.026396039193024], [63.27321070882772, 53.02659868317278], [63.271834184720184, 53.04089567485992], [63.20599819722789, 53.0418073619391], [63.196156601735616, 53.03772412541349], [63.19551487767154, 53.03291064427138], [63.20618834412668, 53.02130465626464], [63.23011748864802, 53.026396039193024]]]}},
+    {"type": "Feature", "properties": {"site_id": "kostanay_ssgpo_karatomar", "site_name": "Kostanay SSGPO Tailings & Karatomar Dam (North Kazakhstan, 2025–2026)", "zone_id": "ssgpo_toe", "zone_name": "SSGPO Embankment Toe & Berms (Cell #1)", "role": "Dam Toe / Berms", "color": "#16a34a", "status": "STABLE_BELOW_2SIGMA", "mechanism": "No irreversible LOS trend above ±12.0 mm/yr site 2σ floor (−1.07 mm/yr; 1D DESC).", "n_px": 757, "vel_rel": -1.07, "lodo": "[-1.21, -0.79]", "ci95": "[-2.09, 0.05]", "accel": -5.28, "p_accel": 0.0985, "vel_up": null, "vel_ew": null, "r_hydro": -0.132, "limit_2s": 12.01, "opt_z": 0.74}, "geometry": {"type": "Polygon", "coordinates": [[[63.205146099237076, 53.04352733052865], [63.27349999056992, 53.0425805764958], [63.27349998678523, 53.0375592910262], [63.27310258900217, 53.04168701431285], [63.205594580298076, 53.04262208471735], [63.1948697851708, 53.03817236579441], [63.19414464148301, 53.03273192096469], [63.205565053836885, 53.02031396619869], [63.23035245939156, 53.025588117155465], [63.27349998612739, 53.025790926208664], [63.273499986550306, 53.024891965503336], [63.23061352774937, 53.02469042534017], [63.20487254262191, 53.01921319540073], [63.192622170072944, 53.03253332098313], [63.193439957655535, 53.038670394326], [63.205146099237076, 53.04352733052865]]]}},
+    {"type": "Feature", "properties": {"site_id": "kostanay_ssgpo_karatomar", "site_name": "Kostanay SSGPO Tailings & Karatomar Dam (North Kazakhstan, 2025–2026)", "zone_id": "ssgpo_beach_pond", "zone_name": "SSGPO Wet Tailings Beach & Pond Interior (Cell #1)", "role": "Wet Beach / Pond", "color": "#64748b", "status": "INCONCLUSIVE_QC", "mechanism": "Rejected by strict phase-closure QC (only 17.1% nTri==0, low coherence 0.62) due to wet tailings & active slurry deposition.", "n_px": 646, "vel_rel": -19.86, "lodo": "[-20.68, -20.24]", "ci95": "[-21.68, -19.32]", "accel": 3.67, "p_accel": 0.028, "vel_up": null, "vel_ew": null, "r_hydro": -0.238, "limit_2s": 12.01, "opt_z": 2.57}, "geometry": {"type": "Polygon", "coordinates": [[[63.1985, 53.0335], [63.202, 53.0385], [63.2685, 53.0392], [63.2695, 53.0285], [63.207, 53.0252], [63.1985, 53.0335]]]}},
+    {"type": "Feature", "properties": {"site_id": "kostanay_ssgpo_karatomar", "site_name": "Kostanay SSGPO Tailings & Karatomar Dam (North Kazakhstan, 2025–2026)", "zone_id": "karatomarskoe_dam", "zone_name": "Karatomar Reservoir Dam (UNDP Pilot Dam, Tobol River)", "role": "Water Dam Reference", "color": "#0284c7", "status": "STABLE_HYDRO_ELASTIC", "mechanism": "Stable within ±12.0 mm/yr (+0.02 mm/yr LOS; fixed-0d HST ΔR²_Time = 0.008). Weak hydro signal (r = −0.57) overlaps placebo CI on 1.7 mm RMS series.", "n_px": 130, "vel_rel": 0.02, "lodo": "[-0.09, 0.37]", "ci95": "[-0.9, 1.21]", "accel": 1.28, "p_accel": 0.2885, "vel_up": null, "vel_ew": null, "r_hydro": -0.574, "limit_2s": 12.01, "opt_z": 0.22}, "geometry": {"type": "Polygon", "coordinates": [[[63.0442, 52.9122], [63.0522, 52.9088], [63.0596, 52.9052], [63.061, 52.9068], [63.0534, 52.9105], [63.0454, 52.9138], [63.0442, 52.9122]]]}},
+    {"type": "Feature", "properties": {"site_id": "kostanay_ssgpo_karatomar", "site_name": "Kostanay SSGPO Tailings & Karatomar Dam (North Kazakhstan, 2025–2026)", "zone_id": "ctrl_stable_north", "zone_name": "Natural Steppe Control North (~4 km N of SSGPO)", "role": "Natural Placebo Control", "color": "#16a34a", "status": "STABLE_BELOW_2SIGMA", "mechanism": "Stable non-dam placebo control (+1.41 mm/yr LOS).", "n_px": 735, "vel_rel": 1.41, "lodo": "[1.03, 1.58]", "ci95": "[-0.02, 2.69]", "accel": -12.03, "p_accel": 0.0013, "vel_up": null, "vel_ew": null, "r_hydro": 0.274, "limit_2s": 12.01, "opt_z": 0.63}, "geometry": {"type": "Polygon", "coordinates": [[[63.225, 53.072], [63.245, 53.072], [63.245, 53.082], [63.225, 53.082], [63.225, 53.072]]]}},
+    {"type": "Feature", "properties": {"site_id": "kostanay_ssgpo_karatomar", "site_name": "Kostanay SSGPO Tailings & Karatomar Dam (North Kazakhstan, 2025–2026)", "zone_id": "ctrl_stable_east", "zone_name": "Natural Steppe / Dry Ground Control East (~4 km E of SSGPO)", "role": "Natural Control", "color": "#16a34a", "status": "STABLE_BELOW_2SIGMA", "mechanism": "Stable dry-ground control (−0.37 mm/yr LOS; 42% nTri==0, 388 clean px).", "n_px": 388, "vel_rel": -0.37, "lodo": "[-1.6, -1.01]", "ci95": "[-2.67, 0.35]", "accel": -22.96, "p_accel": 0.0, "vel_up": null, "vel_ew": null, "r_hydro": 0.178, "limit_2s": 12.01, "opt_z": 0.55}, "geometry": {"type": "Polygon", "coordinates": [[[63.345, 53.03], [63.365, 53.03], [63.365, 53.04], [63.345, 53.04], [63.345, 53.03]]]}},
+    {"type": "Feature", "properties": {"site_id": "kostanay_ssgpo_karatomar", "site_name": "Kostanay SSGPO Tailings & Karatomar Dam (North Kazakhstan, 2025–2026)", "zone_id": "ctrl_rudny_urban", "zone_name": "Rudny Urban Reference (Built-up Concrete Infrastructure)", "role": "Urban Reference", "color": "#16a34a", "status": "STABLE_BELOW_2SIGMA", "mechanism": "Local urban reference control (−0.03 mm/yr LOS; cross-sensor S1+NISAR closure −0.68 Up / −0.95 EW mm).", "n_px": 734, "vel_rel": -0.03, "lodo": "[-0.01, -0.0]", "ci95": "[-0.03, 0.02]", "accel": -0.03, "p_accel": 0.1157, "vel_up": null, "vel_ew": null, "r_hydro": 0.457, "limit_2s": 12.01, "opt_z": -0.06}, "geometry": {"type": "Polygon", "coordinates": [[[63.1205, 52.959], [63.1475, 52.959], [63.1475, 52.9648], [63.1205, 52.9648], [63.1205, 52.959]]]}}
+  ]
+};
+
+const fmt = v => (v === null || v === undefined || Number.isNaN(v)) ? 'n/a (1D)' : v;
+
 L.geoJSON(data, {
-  style: f => ({ color: f.properties.color, weight: 2.5, fillColor: f.properties.color, fillOpacity: 0.28 }),
+  style: f => ({
+    color: f.properties.color,
+    weight: f.properties.status === 'SILENT_GEOTECHNICAL_CREEP' ? 3.2 : 2.4,
+    fillColor: f.properties.color,
+    fillOpacity: 0.30
+  }),
   onEachFeature: (f, layer) => {
     const p = f.properties;
-    const fmt = v => (v === null || v === undefined || Number.isNaN(v)) ? 'n/a' : v;
+    const statusLabel = p.status.replace(/_/g, ' ');
     layer.bindPopup(`
-      <div style="font-size:12px;min-width:250px;">
-        <b>${p.zone_name}</b><br/>
-        <span style="color:#64748b">${p.site_name}</span><hr style="margin:5px 0"/>
-        <b>Status:</b> <span style="color:${p.color};font-weight:700">${p.status}</span><br/>
-        <b>Mechanism:</b> ${p.mechanism}<br/>
-        <b>Rel. LOS vel:</b> ${fmt(p.vel_rel)} mm/yr (2&sigma; limit: &plusmn;${fmt(p.limit_2s)})<br/>
-        <b>LODO range:</b> ${p.lodo} | <b>95% CI:</b> ${p.ci95}<br/>
-        <b>Acceleration:</b> ${fmt(p.accel)} mm/yr&sup2; (p=${fmt(p.p_accel)})<br/>
-        <b>2D Up / EW:</b> ${fmt(p.vel_up)} / ${fmt(p.vel_ew)} mm/yr<br/>
-        <b>Hydro r (detrended):</b> ${fmt(p.r_hydro)} | <b>S2 z:</b> ${fmt(p.opt_z)} | <b>QC px:</b> ${p.n_px}
+      <div class="popup-wrap">
+        <div class="popup-zone">${p.zone_name}</div>
+        <div class="popup-site">${p.site_name} &middot; ${p.role}</div>
+        <div><span class="badge" style="background:${p.color}">${statusLabel}</span></div>
+        <table class="popup-table">
+          <tr><td>Local-Ref LOS Velocity</td><td>${fmt(p.vel_rel)} mm/yr (&plusmn;${fmt(p.limit_2s)} 2&sigma;)</td></tr>
+          <tr><td>2D Vertical (Up-Down)</td><td>${p.vel_up === null ? 'n/a (1D)' : p.vel_up + ' mm/yr'}</td></tr>
+          <tr><td>2D East-West</td><td>${p.vel_ew === null ? 'n/a (1D)' : p.vel_ew + ' mm/yr'}</td></tr>
+          <tr><td>LODO / 95% Boot CI</td><td>${p.lodo} / ${p.ci95}</td></tr>
+          <tr><td>S2 Optical Change (z)</td><td>${fmt(p.opt_z)} &middot; QC px: ${p.n_px}</td></tr>
+          <tr><td>Detrended Hydro r</td><td>${p.r_hydro === null ? 'n/a' : p.r_hydro}</td></tr>
+        </table>
+        <div class="popup-mech"><strong>Diagnosis:</strong> ${p.mechanism}</div>
       </div>
     `);
   }
 }).addTo(map);
+
+// May 1, 2020 Sardoba breach marker (PK 6-8)
+L.marker([40.3607, 68.4360], {
+  icon: L.divIcon({ className: '', html: '<div class="breach-icon" title="May 1, 2020 Breach">!</div>', iconSize: [22, 22], iconAnchor: [11, 11] })
+}).addTo(map).bindPopup(
+  '<div class="popup-wrap"><div class="popup-zone">May 1, 2020 Sardoba Dam Breach (PK 6–8)</div>' +
+  '<div class="popup-mech">Catastrophic failure zone (~40.3607°N, 68.4360°E). Located directly on the northern embankment where pre-breach 2D SBAS measured &minus;21.3 mm/yr vertical subsidence (local peak &minus;28.5 mm/yr).</div></div>'
+);
+
+// Overview clickable pins (visible at regional zoom <= 7)
+const overviewPins = L.layerGroup();
+[
+  ['sardoba',  [40.36, 68.44], '1. Sardoba Dam (UZ)'],
+  ['shardara', [41.25, 67.97], '2. Shardara Mega-Dam'],
+  ['aktogay',  [46.94, 79.93], '3. Aktogay Mine & TSF'],
+  ['kostanay', [53.02, 63.22], '4. Kostanay SSGPO']
+].forEach(([key, coords, label]) => {
+  const m = L.marker(coords, {
+    icon: L.divIcon({ className: '', html: `<div class="site-pin">${label}</div>`, iconSize: [140, 24], iconAnchor: [70, 12] })
+  });
+  m.on('click', () => focusSite(key));
+  overviewPins.addLayer(m);
+});
+
+function syncPins() {
+  if (map.getZoom() <= 7) {
+    if (!map.hasLayer(overviewPins)) overviewPins.addTo(map);
+  } else {
+    if (map.hasLayer(overviewPins)) map.removeLayer(overviewPins);
+  }
+}
+map.on('zoomend', syncPins);
+
+function focusSite(key) {
+  const s = SITES_META[key];
+  if (!s) return;
+  document.querySelectorAll('.site-btn').forEach(b => b.classList.remove('active'));
+  const btn = document.getElementById('btn-' + key);
+  if (btn) btn.classList.add('active');
+  const box = document.getElementById('siteBrief');
+  box.innerHTML = s.brief;
+  box.style.borderLeftColor = s.color;
+  map.flyTo(s.center, s.zoom, { duration: 1.0 });
+}
+
+function toggleHud() {
+  const body = document.getElementById('hudBody');
+  const btn = document.getElementById('toggleHudBtn');
+  const hidden = body.classList.toggle('hidden');
+  btn.textContent = hidden ? 'Show' : 'Hide';
+}
+
+// Initialize on Sardoba pre-breach benchmark
+document.getElementById('siteBrief').innerHTML = SITES_META.sardoba.brief;
+document.getElementById('siteBrief').style.borderLeftColor = SITES_META.sardoba.color;
+syncPins();
 </script>
 </body>
 </html>
