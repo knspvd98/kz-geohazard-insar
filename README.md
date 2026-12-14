@@ -1,22 +1,24 @@
 # KZ-GeoInSAR: Multi-Sensor 2D SBAS InSAR, Dam Geomechanics & 2026 NISAR L-Band Validation for Central Asian Geohazards
 
 ![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
+![Tests](https://img.shields.io/badge/pytest-8%2F8%20passing-16a34a)
 ![Sensors](https://img.shields.io/badge/SAR-Sentinel--1%20%2B%202026%20NISAR%20L--band-0f766e)
 ![Troposphere](https://img.shields.io/badge/Tropo-NASA%20OPERA%20L4%20%2B%20ERA5-1d4ed8)
 ![Optical](https://img.shields.io/badge/Optical-Sentinel--2%20L2A%20NDWI-15803d)
 
-Open-source, fully reproducible research & engineering framework combining **Sentinel-1 (`ASC + DESC` 2D SBAS)**, **2026 NASA–ISRO NISAR L-band (`GUNW`)**, **NASA `OPERA L4 TROPO`**, **Sentinel-2 10 m multispectral & NDWI water-area time series**, **ERA5 daily air temperature**, and **geotechnical `HST` (`Hydrostatic–Season–Time`) + strictly causal `CUSUM` auditing** across four contrasting dams and tailings storage facilities (TSFs) in Kazakhstan and Central Asia.
+Open-source, reproducible research framework for **satellite-based infrastructure deformation monitoring and geohazard screening** (not a validated failure-prediction system), combining **Sentinel-1 (`ASC + DESC` 2D SBAS)**, **2026 NASA–ISRO NISAR L-band (`GUNW`)**, **NASA `OPERA L4 TROPO`**, **Sentinel-2 10 m multispectral & NDWI water-area time series**, **ERA5 daily air temperature**, and **geotechnical `HST` (`Hydrostatic–Season–Time`) + strictly causal `CUSUM` auditing** across four contrasting dams and tailings storage facilities (TSFs) in Kazakhstan and Central Asia.
 
-> **Interactive Satellite Portal:** Open [`docs/kz_geohazard_portal.html`](docs/kz_geohazard_portal.html) locally in any browser (Esri World Imagery + CartoDB Light with clickable polygons, 2D velocities, LODO ranges, HST metrics, and deterministic physical attribution across all 4 sites).
+> **Pure-Physics Core (Zero PyTorch Required):** All core InSAR geomechanics, masked OLS/CUSUM, HST block-bootstrap, and 4-site auditing run strictly on NumPy/SciPy (`torch` is an optional `[dl]` extra in `pyproject.toml`).  
+> **Interactive Satellite Portal:** Open [`docs/kz_geohazard_portal.html`](docs/kz_geohazard_portal.html) locally in any browser (Esri World Imagery + CartoDB Light).
 
 ---
 
 ## Key Empirical Findings
 
-1. **Pure-Physics 2D Geometry & Causal `CUSUM` Outperform Both Classical `1/v` and Deep Learning Across Unseen Regions:**
-   On 10 m Sentinel-2-verified polygons of the **May 1, 2020 Sardoba breach wall** (`3.8%` positive pixels), **2D Vertical `−Up` (`ASC+DESC`)** achieves **`ROC-AUC = 0.864`**, **`PR-AUC = 0.333` (2× 1D Raw MintPy)**, **`Recall @ 1% FAR = 17.8%` (5× 1D)**, and **3.5× less false-alarm area** (`0.40` vs `1.41 km²`). Strictly causal **`CUSUM`** fires **13.5 months before collapse** (`ROC = 0.783`, `PR-AUC = 0.249`), whereas classical **Fukuzono `1/v`** fails on slow internal-erosion creep (`ROC = 0.553`, `PR-AUC = 0.054`).
-2. **Geotechnical `HST` Model with Placebo Controls Cleanly Separates Failing vs. Healthy Dams:**
-   Sardoba's breach wall is governed **`89.5%` by irreversible time-creep** (`RMS = 8.20 mm`, `ΔR²_Time = 0.895`, `v_T = −19.28 mm/yr` vs dry-steppe placebo `RMS = 1.63 mm`, `ΔR²_Time = 0.000`). Crucially, placebo testing proved that Shardara's apparent hydrostatic `ΔR²_Hydro = 0.362` (`RMS = 2.36 mm`) is matched by its natural-steppe placebo (`0.378`, `RMS = 2.52 mm`), preventing false hydro-elastic overclaiming on sub-3 mm seasonal noise.
+1. **Strict Phase-Closure QC + 2D Geometry & Causal `CUSUM` on Sardoba (Identical-Mask Fair Benchmark):**
+   On 10 m Sentinel-2-verified polygons of the **May 1, 2020 Sardoba breach wall** evaluated on the **strictly identical intersection mask (`439` dam px vs `9,637` bg px = `15.4 km²`, `4.4%` positive)**, strict dual-orbit phase-closure QC (`numTri==0 & tCoh>=0.85`) is the primary driver of false-alarm suppression (`Raw MintPy PR-AUC: 0.174 → 0.318`, `FA@50%Rec: 1.41 → 0.46 km²`). On top of identical pixels, **2D Vertical `−Up` (`ASC+DESC`)** delivers a further high-precision gain (**`PR-AUC = 0.333` vs `0.318`**, **`Recall @ 1% FAR = 17.8%` vs `14.6%`**, **`Recall @ 5% FAR = 63.1%` vs `59.7%`**, **`FA@50%Rec = 0.40` vs `0.46 km²`**), while `1D DESC` keeps slightly higher tail `ROC-AUC` (`0.889` vs `0.864`). Strictly causal **`CUSUM`** fires **13.5 months before collapse** (`ROC = 0.783`, `PR-AUC = 0.249`), whereas classical **Fukuzono `1/v`** fails on slow internal-erosion creep (`ROC = 0.561`, `PR-AUC = 0.065`).
+2. **Pre-Specified Fixed-Lag `HST` + Moving-Block Bootstrap & Placebo Controls:**
+   Without lag-selection overfitting (`fixed lag = 0d`, 400× moving-block bootstrap `block_len=4`), Sardoba's breach wall is dominated by **irreversible time-creep** (`RMS = 8.20 mm`, **`ΔR²_Time = 0.895` (`95% CI [0.072, 0.925]`)**, `v_T = −19.28 mm/yr` vs `ΔR²_Hydro = 0.009 [0.000, 0.023]` and dry-steppe placebo `RMS = 1.63 mm`, `ΔR²_Time = 0.012 [0.000, 0.158]`). By contrast, healthy Shardara (`RMS = 2.36 mm`, `ΔR²_Time = 0.000`, `ΔR²_Hydro = 0.079 [0.004, 0.355]` vs placebo `0.166`) and Karatomar (`RMS = 1.71 mm`, `ΔR²_Time = 0.008`, `ΔR²_Hydro = 0.111 [0.026, 0.680]` vs placebo `0.054`) show zero irreversible creep and overlapping hydro CIs with their placebos.
 3. **Early 2026 NISAR L-Band `GUNW` Cal/Val & First Cross-Sensor 2D (`S1 DESC + NISAR ASC`) in Northern Kazakhstan:**
    At local (`< 30 km`) dam/mine scale on Aktogay, **`NISAR RAW + quadratic deramp`** achieves **`MAE = 5.27 mm`**, **`r = +0.746`** on active deformation (`|S1| > 10 mm`), and matches the TSF dam median within **`0.65 mm`** (`−9.53` vs `−8.88 mm`), **outperforming provisional split-spectrum `UNW − IPS`** (`MAE = 7.00 mm`, `r = +0.537`) while retaining **`0.663` coherence in Nov–Dec snow**. Over 1D-only Kostanay, fusing **`Sentinel-1 DESC P166 + NISAR ASC P84`** achieves sub-millimeter urban closure (`−0.68 Up, −0.95 EW mm` on Rudny) and directly resolves **3D open-pit wall convergence** on the Sokolovsky and Sarbaisky iron-ore pits.
 
@@ -66,14 +68,14 @@ Open-source, fully reproducible research & engineering framework combining **Sen
 
 *Figure 3. Local-background-referenced median LOS displacement time series across all four sites paired with cloud-free Sentinel-2 NDWI reservoir water surface area (right axes, blue curves). On **Panel A**, Sardoba's northern breach wall continues subsiding monotonically even as the reservoir empties by >50% (`40.9 → 17.8 km²`), proving irreversible creep rather than elastic water-load response.*
 
-| Zone (Dam vs Placebo Control) | Disp `RMS` | S2 Scenes | Opt. Lag `τ` | Total `R²` | `ΔR²_Time` | `ΔR²_Hydro` | `ΔR²_Therm` | HST `v_T` (mm/yr) |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| **Sardoba — North Dam** *(failed)* | **8.20 mm** | 39 | `0 d` | **0.967** | **0.895** | 0.009 | 0.018 | **−19.28** |
-| *Sardoba — Dry Steppe Placebo* | *1.63 mm* | 39 | `36 d` | *0.348* | *0.000* | *0.058* | *0.213* | *−0.08* |
-| **Shardara — Main Dam** *(healthy)* | 2.36 mm | 40 | `12 d` | 0.617 | 0.002 | 0.362 | 0.012 | +1.26 |
-| *Shardara — Steppe Placebo* | *2.52 mm* | 40 | `12 d` | *0.784* | *0.008* | *0.378* | *0.029* | *−2.77* |
-| **Karatomar — Dam** *(healthy)* | 1.71 mm | 21 | `60 d` | 0.682 | 0.007 | **0.381** | 0.111 | +7.31 |
-| *Karatomar — North Steppe Placebo* | *2.40 mm* | 21 | `36 d` | *0.758* | *0.198* | *0.132* | *0.393* | *−42.76* |
+| Zone (Dam vs Placebo Control) | Disp `RMS` | Fixed-0d `ΔR²_Time` `[95% Block-Boot CI]` | Fixed-0d `ΔR²_Hydro` `[95% Block-Boot CI]` | Exploratory `opt lag` | HST `v_T` (mm/yr) |
+|---|---:|---:|---:|---:|---:|
+| **Sardoba — North Dam** *(failed)* | **8.20 mm** | **0.895** `[0.072, 0.925]` | 0.009 `[0.000, 0.023]` | `0 d` (`R²=0.967`) | **−19.28** |
+| *Sardoba — Dry Steppe Placebo* | *1.63 mm* | *0.012* `[0.000, 0.158]` | *0.007* `[0.003, 0.148]` | *36 d* (`R²=0.348`) | *−0.08* |
+| **Shardara — Main Dam** *(healthy)* | 2.36 mm | **0.000** `[0.000, 0.216]` | 0.079 `[0.004, 0.355]` | `12 d` (`R²=0.617`) | +1.26 |
+| *Shardara — Steppe Placebo* | *2.52 mm* | *0.016* `[0.000, 0.124]` | *0.166* `[0.007, 0.278]` | *12 d* (`R²=0.784`) | *−2.77* |
+| **Karatomar — Dam** *(healthy)* | 1.71 mm | **0.008** `[0.000, 0.446]` | 0.111 `[0.026, 0.680]` | `60 d` (`R²=0.682`) | +7.31 |
+| *Karatomar — North Steppe Placebo* | *2.40 mm* | *0.050* `[0.000, 0.408]` | *0.054* `[0.021, 0.552]` | *36 d* (`R²=0.758`) | *−42.76* |
 
 ---
 
@@ -85,17 +87,17 @@ Open-source, fully reproducible research & engineering framework combining **Sen
 
 *Figure 4. 1D along-crest chainage deformation profiles (`50 m` posting, `±70 m` transverse swath) and differential settlement gradients `|dV/dS|` (`mm/yr per 100 m`, orange shading) across all four embankments. Highlighted zones mark the May 1, 2020 Sardoba breach (`PK 6–8`), Shardara concrete HPP spillway, and the SSGPO western crest arc (Cluster 2).*
 
-Evaluated strictly on `aoi/sardoba_2020.geojson` (`521` northern dam px vs `13,249` background px covering `21.2 km²`; `3.8%` positive rate; [`results/sardoba_exact_polygon_benchmark.json`](results/sardoba_exact_polygon_benchmark.json)):
+Evaluated strictly on `aoi/sardoba_2020.geojson` on the **identical intersection mask (`DESC_COMMON_MASK`: `439` northern dam px vs `9,637` background px = `15.4 km²`, `4.4%` positive)** so 1D and 2D methods share exact pixels and class prevalence:
 
-| Detector (DESC unless noted) | ROC-AUC | PR-AUC | Recall @ 1% FAR | Recall @ 5% FAR | FA Area @ 50% Recall |
+| Detector (`DESC_COMMON_MASK`, identical `15.4 km²` bg) | ROC-AUC | PR-AUC | Recall @ 1% FAR | Recall @ 5% FAR | FA Area @ 50% Recall |
 |---|---:|---:|---:|---:|---:|
-| **2D Vertical `−Up` (ASC + DESC, Pure Physics)** | **0.864** | **0.333** | **17.8%** | **63.1%** | **0.40 / 15.4 km²** |
-| Raw MintPy `−velocity` (DESC) | 0.857 | 0.174 | 3.6% | 40.1% | 1.41 / 21.2 km² |
-| Physics Persistence `−v · R²_deseas` (DESC) | 0.855 | 0.174 | 3.5% | 41.5% | 1.42 / 21.2 km² |
-| **Strictly Causal `CUSUM` (`drift=0.25 mm/step`, zero look-ahead)** | **0.825** | 0.160 | **6.1%** | 30.1% | 1.75 / 21.2 km² |
-| Causal `CUSUM` **13.5 months pre-breach** (`<= 2019-03-12`) | **0.783** | **0.249** | — | **34.7%** | — |
-| Causal `CUSUM` **3.5 months pre-breach** (`<= 2020-01-18`) | **0.850** | 0.170 | — | **35.1%** | — |
-| **Fukuzono `1/v` Acceleration** *(Carlà et al., 2019 comparison)* | 0.553 | 0.054 | 2.9% | 5.6% | 4.17 / 21.2 km² |
+| **2D Vertical `−Up` (ASC + DESC, Pure Physics)** | 0.864 | **0.333** | **17.8%** | **63.1%** | **0.40 / 15.4 km²** |
+| Physics Persistence `−v · R²_deseas` (1D DESC) | 0.888 | 0.319 | 15.5% | 59.2% | 0.46 / 15.4 km² |
+| Raw MintPy `−velocity` (1D DESC) | **0.889** | 0.318 | 14.6% | 59.7% | 0.46 / 15.4 km² |
+| **Strictly Causal `CUSUM` (`drift=0.25 mm/step`, zero look-ahead)** | 0.860 | 0.273 | 11.4% | 55.4% | 0.63 / 15.4 km² |
+| **Fukuzono `1/v` Acceleration** *(Carlà et al., 2019 comparison)* | 0.561 | 0.065 | 1.8% | 4.8% | 2.58 / 15.4 km² |
+
+*Full-swath 1D reference (`DESC_FULL_1D`, `tCoh >= 0.70` without `numTri==0` filtering, `21.2 km²` bg):* `Raw MintPy ROC=0.857, PR-AUC=0.174, FA@50%Rec=1.41 km²`; `Causal CUSUM` 13.5 months pre-breach (`<= 2019-03-12`): `ROC=0.783, PR-AUC=0.249, Rec@5%FAR=34.7%`; 3.5 months pre-breach (`<= 2020-01-18`): `ROC=0.850, PR-AUC=0.170, Rec@5%FAR=35.1%`. Comparing `DESC_FULL_1D` (`PR-AUC=0.174`) vs `DESC_COMMON_MASK` (`PR-AUC=0.318`) proves that **strict phase-closure QC masking is the primary false-alarm filter**, while 2D decomposition provides an additional high-precision boost (`+0.015 PR-AUC`, `+3.2% Rec@1%FAR`, `−13% FA area`).
 
 ---
 
@@ -148,6 +150,9 @@ kz-geohazard-insar/
 ```
 
 ```bash
+# 0. Run automated unit test suite (pure NumPy/SciPy, zero PyTorch required)
+pytest -v tests/
+
 # 1. Reproduce full 4-site pure-physics audit, Figures 1–4, JSON/CSV tables & Leaflet portal (no NASA auth needed)
 python scripts/run_4site_physics_audit.py \
     --roots /path/to/kz_data /path/to/shardara_bundle \
