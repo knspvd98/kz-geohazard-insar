@@ -71,19 +71,19 @@
     {
       "type": "Feature",
       "properties": {
-        "id": "sardoba_urban_north",
-        "name": "Stable Urban Control North (compact settlement, ~4 km NW)",
-        "role": "urban_control",
-        "verified_on": "Sentinel-2 L2A 10m 2019-07-19"
+        "id": "sardoba_dry_ctrl_west",
+        "name": "Stable Natural Dry Clay/Steppe Control West (~1.5 km W of Dam, inside S1 swath)",
+        "role": "natural_control",
+        "verified_on": "Sentinel-2 L2A 10m 2019-07-19 (uncultivated bright bare-earth strip)"
       },
       "geometry": {
         "type": "Polygon",
         "coordinates": [[
-          [68.3810, 40.3910],
-          [68.3945, 40.3910],
-          [68.3945, 40.3995],
-          [68.3810, 40.3995],
-          [68.3810, 40.3910]
+          [68.3920, 40.3400],
+          [68.4140, 40.3400],
+          [68.4140, 40.3540],
+          [68.3920, 40.3540],
+          [68.3920, 40.3400]
         ]]
       }
     },
