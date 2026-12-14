@@ -68,14 +68,7 @@ def compute_insar_features_vectorized(
     ], axis=-1).astype(np.float32)
 
 
-def robust_zscore_scene(arr: np.ndarray, valid_mask: np.ndarray) -> np.ndarray:
-    """Within-scene robust z-score `(x - median) / (1.4826 * MAD)` to remove scene-wide sun/season shifts."""
-    vals = arr[valid_mask & np.isfinite(arr)]
-    if vals.size < 20:
-        return np.zeros_like(arr, dtype=np.float32)
-    med = float(np.median(vals))
-    mad = 1.4826 * float(np.median(np.abs(vals - med)))
-    return np.clip((np.nan_to_num(arr, nan=med) - med) / max(1e-4, mad), -4.0, 6.0).astype(np.float32)
+from kz_insar.physics_suite import robust_zscore_scene  # noqa: F401 (re-exported without duplicating NumPy code)
 
 
 class MultimodalGeohazardAttributor(nn.Module):

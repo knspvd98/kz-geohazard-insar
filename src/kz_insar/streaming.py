@@ -76,6 +76,7 @@ class HTTPRangeFile(io.RawIOBase):
             return self._cache[bidx]
         start = bidx * self.block_size
         end = min(self.size - 1, start + self.block_size - 1)
+        expected_len = end - start + 1
         for attempt in range(4):
             try:
                 r = self._data_session.get(
@@ -83,12 +84,25 @@ class HTTPRangeFile(io.RawIOBase):
                     headers={"Range": f"bytes={start}-{end}"},
                     timeout=(15, 60),
                 )
-                if r.status_code in (200, 206):
+                if r.status_code == 206:
+                    cr = r.headers.get("Content-Range", "")
+                    if cr and not cr.startswith(f"bytes {start}-{end}/"):
+                        raise RuntimeError(
+                            f"Unexpected Content-Range '{cr}' for requested bytes {start}-{end}"
+                        )
                     data = r.content
+                    if len(data) != expected_len:
+                        raise RuntimeError(
+                            f"Truncated 206 block {bidx}: got {len(data)} bytes, expected {expected_len}"
+                        )
                     self._cache[bidx] = data
                     if len(self._cache) > self.max_blocks:
                         self._cache.popitem(last=False)
                     return data
+                if r.status_code == 200:
+                    raise RuntimeError(
+                        f"Server ignored HTTP Range request (returned 200 OK instead of 206 Partial Content) for block {bidx}"
+                    )
             except Exception:
                 if attempt == 3:
                     raise

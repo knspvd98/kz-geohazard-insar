@@ -49,7 +49,6 @@ from kz_insar.geomechanics import (
     fetch_open_meteo_daily_temp,
     fit_hst_model,
 )
-from kz_insar.models.multimodal_attr import robust_zscore_scene
 from kz_insar.physics_suite import (
     build_s2_water_area_series,
     causal_cusum_subsidence,
@@ -57,6 +56,7 @@ from kz_insar.physics_suite import (
     compute_hydro_elastic_coupling,
     dates_to_decimal_years,
     fit_deseasonalized_physics_grid,
+    robust_zscore_scene,
     subtract_local_background,
 )
 from kz_insar.s2_optical import read_s2_multispectral_crop, search_s2_l2a
@@ -499,9 +499,9 @@ def main():
                     hst["is_placebo_control"] = role in ("natural_control", "stable_ctrl", "urban_control")
                     hst_summary[f"{sid}:{zid}"] = hst
                     tag = "PLACEBO" if hst["is_placebo_control"] else "DAM"
-                    print(f"    -> HST-{tag} [{zid}] RMS={hst['disp_rms_mm']:.2f}mm | R2={hst['r2_hst_total']:.3f} (lag={hst['opt_lag_days']}d) | "
-                          f"dR2_Time={hst['delta_r2_time']:.3f} | dR2_Hydro={hst['delta_r2_hydro']:.3f} | "
-                          f"dR2_Therm={hst['delta_r2_thermal_seas']:.3f} | v_T={hst['hst_vel_time_mmyr']:+.2f} mm/yr")
+                    print(f"    -> HST-{tag} [{zid}] RMS={hst['disp_rms_mm']:.2f}mm | R2={hst['r2_hst_total']:.3f} (opt lag={hst['opt_lag_days']}d) | "
+                          f"fixed-0d(dR2_T={hst['fixed_lag_0d']['delta_r2_time']:.3f} CI{hst['block_boot_ci95_dr2_time_lag0']}, "
+                          f"dR2_H={hst['fixed_lag_0d']['delta_r2_hydro']:.3f} CI{hst['block_boot_ci95_dr2_hydro_lag0']}) | v_T={hst['hst_vel_time_mmyr']:+.2f} mm/yr")
 
             # QC strictness sensitivity check on primary deforming dams (Sardoba North Dam & Aktogay TSF Dam)
             if zid in ("sardoba_north_dam", "aktogay_tsf_dam"):
@@ -608,15 +608,36 @@ def main():
                 if orb_name == "DESC" and vu is not None:
                     scores_dict["2D Vertical -Up (ASC+DESC)"] = -vu
 
-                print(f"\n  === Q1 IMBALANCED SARDOBA BENCHMARK [{orb_name}] (dam={m_dam.sum()} px vs bg={m_bg.sum()} px, pos={m_dam.sum()/(m_dam.sum()+m_bg.sum())*100:.1f}%) ===")
+                # 1. Evaluate 1D methods on full 1D swath mask
+                print(f"\n  === Q1 IMBALANCED SARDOBA BENCHMARK [{orb_name}_FULL_1D] (dam={m_dam.sum()} px vs bg={m_bg.sum()} px, pos={m_dam.sum()/(m_dam.sum()+m_bg.sum())*100:.1f}%) ===")
                 sardoba_benchmark[orb_name] = {}
                 for sname, smap in scores_dict.items():
+                    if sname.startswith("2D "):
+                        continue
                     vals = np.concatenate([smap[m_dam], smap[m_bg]])
                     ev = evaluate_imbalanced_early_warning(y_true, vals)
                     sardoba_benchmark[orb_name][sname] = ev
                     print(f"    {sname:34s}: ROC={ev['roc_auc']:.3f} | PR-AUC={ev['pr_auc']:.3f} | "
                           f"Rec@1%FAR={ev['recall_at_1pct_far']:4.1f}% | Rec@5%FAR={ev['recall_at_5pct_far']:4.1f}% | "
                           f"FA@50%Rec={ev['fa_area_km2_at_50rec']:.2f}/{ev['bg_area_km2']:.1f} km²")
+
+                # 2. STRICTLY FAIR 1D vs 2D comparison on the EXACT SAME INTERSECTION MASK (identical dam & bg pixels & prevalence!)
+                if orb_name == "DESC" and vu is not None:
+                    common_valid = np.isfinite(vu)
+                    for smap in scores_dict.values():
+                        common_valid &= np.isfinite(smap)
+                    m_dam_c = m_dam & common_valid
+                    m_bg_c = m_bg & common_valid
+                    y_c = np.concatenate([np.ones(m_dam_c.sum()), np.zeros(m_bg_c.sum())])
+                    print(f"\n  === STRICTLY IDENTICAL-MASK 1D vs 2D BENCHMARK [DESC_COMMON_MASK] (dam={m_dam_c.sum()} px vs bg={m_bg_c.sum()} px, pos={m_dam_c.sum()/(m_dam_c.sum()+m_bg_c.sum())*100:.1f}%) ===")
+                    sardoba_benchmark["DESC_COMMON_MASK"] = {}
+                    for sname, smap in scores_dict.items():
+                        vals_c = np.concatenate([smap[m_dam_c], smap[m_bg_c]])
+                        ev_c = evaluate_imbalanced_early_warning(y_c, vals_c)
+                        sardoba_benchmark["DESC_COMMON_MASK"][sname] = ev_c
+                        print(f"    {sname:34s}: ROC={ev_c['roc_auc']:.3f} | PR-AUC={ev_c['pr_auc']:.3f} | "
+                              f"Rec@1%FAR={ev_c['recall_at_1pct_far']:4.1f}% | Rec@5%FAR={ev_c['recall_at_5pct_far']:4.1f}% | "
+                              f"FA@50%Rec={ev_c['fa_area_km2_at_50rec']:.2f}/{ev_c['bg_area_km2']:.1f} km²")
 
                 if orb_name == "DESC":
                     q_idx = np.linspace(max(4, len(orb_o["dates"]) // 5), len(orb_o["dates"]) - 1, 5).round().astype(int)

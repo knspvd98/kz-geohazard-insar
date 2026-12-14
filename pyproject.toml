@@ -22,7 +22,14 @@ dependencies = [
     "folium>=0.17",
     "asf_search>=7.0",
     "hyp3_sdk>=7.0",
+]
+
+[project.optional-dependencies]
+dl = [
     "torch>=2.2",
+]
+dev = [
+    "pytest>=8.0",
 ]
 
 [tool.setuptools.packages.find]

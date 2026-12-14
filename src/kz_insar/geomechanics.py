@@ -203,12 +203,14 @@ def fit_hst_model(
     temp_dates: Optional[Sequence[str]] = None,
     temp_c: Optional[np.ndarray] = None,
     lags_days: Sequence[int] = (0, 12, 24, 36, 48, 60),
-) -> Dict[str, float]:
-    """Geotechnical Hydrostatic-Season-Time (HST) regression with optimal hydrostatic lag `tau`:
-      `y(t) = c0 + v*t + 0.5*a*t^2 + b1*H(t - tau) + b2*H(t - tau)^2 + bT*T_air(t) + As*sin + Ac*cos`
-
-    Computes nested variance decomposition (unique / partial R^2 contribution of Time, Hydrostatic,
-    and Thermal/Seasonal terms).
+    n_boot: int = 400,
+    block_len: int = 4,
+    seed: int = 42,
+) -> Dict[str, object]:
+    """Geotechnical Hydrostatic-Season-Time (HST) regression with BOTH:
+      1. Pre-specified fixed lags (`0d` and `12d`) — immune to multi-lag selection overfitting;
+      2. Moving-block bootstrap 95% CIs (`block_len=4` epochs, preserves temporal autocorrelation);
+      3. Exploratory lag sweep across `lags_days` (explicitly separated from fixed-lag inference).
     """
     if len(water_dates) < 5 or len(insar_dates) < 10:
         return {"hst_ok": False}
@@ -223,9 +225,9 @@ def fit_hst_model(
     y = np.asarray(disp_mm[ok], dtype=np.float64)
     y = y - y[0]
     t_yr = (ti - ti[0]) / 365.25
+    n_obs = len(ti)
     ss_tot = float(np.sum((y - y.mean()) ** 2)) + 1e-9
 
-    # Thermal/seasonal design columns
     sin_t = np.sin(2.0 * np.pi * t_yr)
     cos_t = np.cos(2.0 * np.pi * t_yr)
     if temp_dates is not None and temp_c is not None and len(temp_dates) >= 20:
@@ -236,83 +238,133 @@ def fit_hst_model(
     else:
         X_seas = np.column_stack([sin_t, cos_t])
 
-    X_time = t_yr[:, None]  # Linear irreversible creep (avoids t^2 vs annual-cosine collinearity on ~1.5 yr spans)
-    ones = np.ones((len(ti), 1))
+    X_time = t_yr[:, None]
+    ones = np.ones((n_obs, 1))
 
-    def _r2(X):
-        beta = np.linalg.pinv(X) @ y
-        pred = X @ beta
-        return float(max(0.0, 1.0 - np.sum((y - pred) ** 2) / ss_tot)), beta
+    def _r2_sub(X, y_sub):
+        sst = float(np.sum((y_sub - y_sub.mean()) ** 2)) + 1e-9
+        beta = np.linalg.pinv(X) @ y_sub
+        return float(max(0.0, 1.0 - np.sum((y_sub - X @ beta) ** 2) / sst)), beta
 
-    best_lag = 0
-    best_r2 = -1.0
-    best_pack = None
+    def _eval_at_lag(lag_d: int):
+        h_raw = np.interp(ti - lag_d, t_w, np.asarray(water_area_km2, dtype=np.float64))
+        h_n = (h_raw - float(np.mean(h_raw))) / max(1e-3, float(np.std(h_raw)))
+        Xh = np.column_stack([h_n, h_n ** 2])
+        Xf = np.hstack([ones, X_time, Xh, X_seas])
+        r2f, bf = _r2_sub(Xf, y)
+        r2_nt, _ = _r2_sub(np.hstack([ones, Xh, X_seas]), y)
+        r2_nh, _ = _r2_sub(np.hstack([ones, X_time, X_seas]), y)
+        r2_ns, _ = _r2_sub(np.hstack([ones, X_time, Xh]), y)
+        return {
+            "lag_days": int(lag_d),
+            "r2_total": round(r2f, 3),
+            "delta_r2_time": round(max(0.0, r2f - r2_nt), 3),
+            "delta_r2_hydro": round(max(0.0, r2f - r2_nh), 3),
+            "delta_r2_thermal_seas": round(max(0.0, r2f - r2_ns), 3),
+            "vel_time_mmyr": round(float(bf[1]), 2),
+        }, Xh
 
+    # 1. Pre-specified fixed lags (no multiple-testing selection bias!)
+    fixed_0, Xh0 = _eval_at_lag(0)
+    fixed_12, _ = _eval_at_lag(12)
+
+    # 2. Moving-block bootstrap 95% CIs on pre-specified lag=0d HST model
+    rng = np.random.default_rng(seed)
+    bl = max(2, min(block_len, n_obs // 3))
+    n_blocks = int(np.ceil(n_obs / bl))
+    b_dr2_t, b_dr2_h, b_vt = [], [], []
+    Xf0 = np.hstack([ones, X_time, Xh0, X_seas])
+    Xnt0 = np.hstack([ones, Xh0, X_seas])
+    Xnh0 = np.hstack([ones, X_time, X_seas])
+    for _ in range(n_boot):
+        starts = rng.integers(0, n_obs - bl + 1, size=n_blocks)
+        idx = np.concatenate([np.arange(s, s + bl) for s in starts])[:n_obs]
+        if np.std(t_yr[idx]) < 0.05:
+            continue
+        yb = y[idx]
+        r2f_b, bf_b = _r2_sub(Xf0[idx], yb)
+        r2nt_b, _ = _r2_sub(Xnt0[idx], yb)
+        r2nh_b, _ = _r2_sub(Xnh0[idx], yb)
+        b_dr2_t.append(max(0.0, r2f_b - r2nt_b))
+        b_dr2_h.append(max(0.0, r2f_b - r2nh_b))
+        b_vt.append(float(bf_b[1]))
+
+    ci_t = [round(float(v), 3) for v in np.percentile(b_dr2_t, [2.5, 97.5])] if b_dr2_t else [None, None]
+    ci_h = [round(float(v), 3) for v in np.percentile(b_dr2_h, [2.5, 97.5])] if b_dr2_h else [None, None]
+    ci_v = [round(float(v), 2) for v in np.percentile(b_vt, [2.5, 97.5])] if b_vt else [None, None]
+
+    # 3. Exploratory lag sweep (reported alongside fixed-lag inference for transparency)
+    best_res = fixed_0
+    best_Xh = Xh0
     for lag in lags_days:
-        h_raw = np.interp(ti - lag, t_w, np.asarray(water_area_km2, dtype=np.float64))
-        h_std = max(1e-3, float(np.std(h_raw)))
-        h_n = (h_raw - float(np.mean(h_raw))) / h_std
-        X_hydro = np.column_stack([h_n, h_n ** 2])
-        X_full = np.hstack([ones, X_time, X_hydro, X_seas])
-        r2_full, beta_full = _r2(X_full)
-        if r2_full > best_r2:
-            best_r2 = r2_full
-            best_lag = int(lag)
-            best_pack = (X_hydro, beta_full)
+        res_l, Xh_l = _eval_at_lag(int(lag))
+        if res_l["r2_total"] > best_res["r2_total"]:
+            best_res = res_l
+            best_Xh = Xh_l
 
-    X_hydro_opt, beta_opt = best_pack
-    # Nested leave-block-out unique variance explained (delta R^2)
-    r2_no_time, _ = _r2(np.hstack([ones, X_hydro_opt, X_seas]))
-    r2_no_hydro, _ = _r2(np.hstack([ones, X_time, X_seas]))
-    r2_no_seas, _ = _r2(np.hstack([ones, X_time, X_hydro_opt]))
-
-    # Standalone block R^2
-    r2_time_only, _ = _r2(np.hstack([ones, X_time]))
-    r2_hydro_only, _ = _r2(np.hstack([ones, X_hydro_opt]))
+    r2_time_only, _ = _r2_sub(np.hstack([ones, X_time]), y)
+    r2_hydro_only, _ = _r2_sub(np.hstack([ones, best_Xh]), y)
 
     return {
         "hst_ok": True,
-        "n_epochs": int(len(ti)),
+        "n_epochs": int(n_obs),
         "n_s2_scenes": int(len(water_dates)),
         "disp_rms_mm": round(float(np.std(y)), 2),
         "disp_ptp_mm": round(float(np.ptp(y)), 2),
-        "opt_lag_days": best_lag,
-        "r2_hst_total": round(best_r2, 3),
-        "delta_r2_time": round(max(0.0, best_r2 - r2_no_time), 3),
-        "delta_r2_hydro": round(max(0.0, best_r2 - r2_no_hydro), 3),
-        "delta_r2_thermal_seas": round(max(0.0, best_r2 - r2_no_seas), 3),
+        "opt_lag_days": best_res["lag_days"],
+        "r2_hst_total": best_res["r2_total"],
+        "delta_r2_time": best_res["delta_r2_time"],
+        "delta_r2_hydro": best_res["delta_r2_hydro"],
+        "delta_r2_thermal_seas": best_res["delta_r2_thermal_seas"],
         "r2_time_only": round(r2_time_only, 3),
         "r2_hydro_only": round(r2_hydro_only, 3),
-        "hst_vel_time_mmyr": round(float(beta_opt[1]), 2),
+        "hst_vel_time_mmyr": best_res["vel_time_mmyr"],
+        "fixed_lag_0d": fixed_0,
+        "fixed_lag_12d": fixed_12,
+        "block_boot_ci95_dr2_time_lag0": ci_t,
+        "block_boot_ci95_dr2_hydro_lag0": ci_h,
+        "block_boot_ci95_vel_time_lag0": ci_v,
     }
 
 
 def compute_fukuzono_inverse_velocity_score(
     ts_mm: np.ndarray,
     t_yr: np.ndarray,
+    min_valid_per_half: int = 4,
 ) -> np.ndarray:
-    """Strictly causal Fukuzono (1985) / Carlà et al. (2019) inverse-velocity (`1/v`) acceleration score.
+    """Strictly causal, NaN-aware Fukuzono (1985) / Carlà et al. (2019) inverse-velocity (`1/v`) score.
 
-    Compares smoothed subsidence velocity in the second half vs first half:
-    if a slope accelerates into tertiary creep, `1/v(t)` decreases steeply (`v2 >> v1 > 0`).
-    Returns `(H, W)` score = `max(0, v2 - v1) * (v2 > 5)` in mm/yr (higher = accelerating subsidence).
+    NEVER imputes NaN -> 0.0: runs fast vectorized half-window OLS on dense pixels and masked
+    per-pixel OLS on partially missing pixels (returning NaN if either half has `< min_valid_per_half`).
     """
     T, H, W = ts_mm.shape
+    P = H * W
     h = T // 2
-    t1 = t_yr[: h + 1]
-    t2 = t_yr[h:]
-    Y1 = np.nan_to_num(ts_mm[: h + 1], nan=0.0).reshape(len(t1), -1).astype(np.float64)
-    Y2 = np.nan_to_num(ts_mm[h:], nan=0.0).reshape(len(t2), -1).astype(np.float64)
+    t1 = np.asarray(t_yr[: h + 1], dtype=np.float64)
+    t2 = np.asarray(t_yr[h:], dtype=np.float64)
+    Y1_raw = ts_mm[: h + 1].reshape(len(t1), P).astype(np.float64)
+    Y2_raw = ts_mm[h:].reshape(len(t2), P).astype(np.float64)
+    V1 = np.isfinite(Y1_raw)
+    V2 = np.isfinite(Y2_raw)
 
+    v1_down = np.full(P, np.nan, dtype=np.float64)
+    v2_down = np.full(P, np.nan, dtype=np.float64)
     X1 = np.column_stack([np.ones(len(t1)), t1])
     X2 = np.column_stack([np.ones(len(t2)), t2])
-    v1_down = -(np.linalg.pinv(X1) @ Y1)[1]  # positive = subsiding
-    v2_down = -(np.linalg.pinv(X2) @ Y2)[1]
 
-    # Inverse-velocity drop metric: positive when downward speed increases from half 1 to half 2
-    # Bounded 1/v slope proxy: 1/max(v1, 2) - 1/max(v2, 2), weighted by active subsidence
+    all_ok = V1.all(axis=0) & V2.all(axis=0)
+    if all_ok.any():
+        v1_down[all_ok] = -(np.linalg.pinv(X1) @ Y1_raw[:, all_ok])[1]
+        v2_down[all_ok] = -(np.linalg.pinv(X2) @ Y2_raw[:, all_ok])[1]
+
+    part = np.where((~all_ok) & (V1.sum(axis=0) >= min_valid_per_half) & (V2.sum(axis=0) >= min_valid_per_half))[0]
+    for p in part:
+        m1, m2 = V1[:, p], V2[:, p]
+        v1_down[p] = -float(np.linalg.lstsq(X1[m1], Y1_raw[m1, p], rcond=None)[0][1])
+        v2_down[p] = -float(np.linalg.lstsq(X2[m2], Y2_raw[m2, p], rcond=None)[0][1])
+
     inv_v_drop = (1.0 / np.maximum(2.0, v1_down)) - (1.0 / np.maximum(2.0, v2_down))
-    score = np.where(v2_down > 2.0, inv_v_drop * np.maximum(0.0, v2_down), 0.0)
+    score = np.where(np.isfinite(v1_down) & np.isfinite(v2_down), np.where(v2_down > 2.0, inv_v_drop * np.maximum(0.0, v2_down), 0.0), np.nan)
     return score.reshape(H, W).astype(np.float32)
 
 

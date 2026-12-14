@@ -27,6 +27,19 @@ from scipy.stats import f as f_dist
 from kz_insar.s2_optical import read_s2_multispectral_crop, search_s2_l2a
 
 
+def robust_zscore_scene(arr: np.ndarray, valid_mask: np.ndarray) -> np.ndarray:
+    """Within-scene robust z-score `(x - median) / (1.4826 * MAD)` (pure NumPy, zero PyTorch)."""
+    vals = arr[valid_mask & np.isfinite(arr)]
+    if vals.size < 20:
+        return np.full_like(arr, np.nan, dtype=np.float32)
+    med = float(np.median(vals))
+    mad = 1.4826 * float(np.median(np.abs(vals - med)))
+    out = np.full_like(arr, np.nan, dtype=np.float32)
+    fin = np.isfinite(arr)
+    out[fin] = np.clip((arr[fin] - med) / max(1e-4, mad), -4.0, 6.0).astype(np.float32)
+    return out
+
+
 def dates_to_decimal_years(dates_str: Sequence[str]) -> np.ndarray:
     """Convert YYYYMMDD or YYYY-MM-DD strings into relative decimal years starting at 0.0."""
     dts = []
@@ -61,52 +74,98 @@ def subtract_local_background(
 def fit_deseasonalized_physics_grid(
     ts_mm: np.ndarray,
     t_yr: np.ndarray,
+    min_valid_frac: float = 0.70,
+    min_span_frac: float = 0.60,
 ) -> Dict[str, np.ndarray]:
-    """Vectorized exact OLS fit of linear+seasonal vs quadratic+seasonal models at every pixel:
+    """Vectorized + masked OLS fit of linear+seasonal vs quadratic+seasonal models at every pixel:
       - Null (linear + annual seasonal): `c0 + v*t + A_s*sin(2pi*t) + A_c*cos(2pi*t)`
       - Full (+ quadratic acceleration): `+ 0.5*a*t^2`
 
+    NEVER replaces missing NaN observations with 0.0:
+      - Dense all-finite pixels run via fast vectorized BLAS.
+      - Partially missing pixels run exact per-pixel masked OLS over valid epochs only,
+        returning NaN if fewer than `max(8, min_valid_frac * T)` epochs or `< min_span_frac`
+        of the temporal span are finite.
+
     Returns dict of `(H, W)` float32 arrays:
-      `vel_deseas`, `accel_mmyr2`, `p_accel`, `seas_amp_mm`, `r2_deseas`, `persistence_score`.
+      `vel_deseas`, `accel_mmyr2`, `p_accel`, `seas_amp_mm`, `r2_deseas`, `persistence_score`, `valid_frac`.
     """
     T, H, W = ts_mm.shape
+    P = H * W
     t = np.asarray(t_yr, dtype=np.float64)
-    Y = np.nan_to_num(ts_mm - ts_mm[0:1], nan=0.0).reshape(T, -1).astype(np.float64)
-
+    total_span = max(1e-6, float(t[-1] - t[0]))
     sin_t = np.sin(2.0 * np.pi * t)
     cos_t = np.cos(2.0 * np.pi * t)
+    X1_full = np.column_stack([np.ones(T), t, sin_t, cos_t])
+    X2_full = np.column_stack([np.ones(T), t, 0.5 * (t ** 2), sin_t, cos_t])
 
-    # 1. Linear + seasonal (p=4 parameters)
-    X1 = np.column_stack([np.ones(T), t, sin_t, cos_t])
-    b1 = np.linalg.pinv(X1) @ Y  # (4, N)
-    pred1 = X1 @ b1
-    rss1 = np.sum((Y - pred1) ** 2, axis=0)
+    raw = ts_mm.reshape(T, P).astype(np.float64)
+    valid = np.isfinite(raw)
+    n_valid = valid.sum(axis=0)
+    valid_frac = (n_valid / float(T)).astype(np.float32)
 
-    vel_deseas = b1[1]
-    seas = np.outer(sin_t, b1[2]) + np.outer(cos_t, b1[3])
-    seas_amp = np.hypot(b1[2], b1[3])
+    vel_deseas = np.full(P, np.nan, dtype=np.float64)
+    accel = np.full(P, np.nan, dtype=np.float64)
+    p_accel = np.full(P, np.nan, dtype=np.float64)
+    seas_amp = np.full(P, np.nan, dtype=np.float64)
+    r2_deseas = np.full(P, np.nan, dtype=np.float64)
+    persistence = np.full(P, np.nan, dtype=np.float64)
 
-    # De-seasonalized R^2 of the linear trend
-    y_deseas = Y - seas
-    lin_only = b1[0:1, :] + np.outer(t, b1[1])
-    ss_res_d = np.sum((y_deseas - lin_only) ** 2, axis=0)
-    ss_tot_d = np.sum((y_deseas - y_deseas.mean(axis=0, keepdims=True)) ** 2, axis=0) + 1e-6
-    r2_deseas = np.clip(1.0 - ss_res_d / ss_tot_d, 0.0, 1.0)
+    # 1. Fast vectorized path for pixels where all T epochs are finite (standard MintPy dense grids)
+    all_ok = n_valid == T
+    if all_ok.any():
+        Y = raw[:, all_ok] - raw[0:1, all_ok]
+        b1 = np.linalg.pinv(X1_full) @ Y
+        rss1 = np.sum((Y - X1_full @ b1) ** 2, axis=0)
+        seas = np.outer(sin_t, b1[2]) + np.outer(cos_t, b1[3])
+        y_d = Y - seas
+        lin_only = b1[0:1, :] + np.outer(t, b1[1])
+        ss_res_d = np.sum((y_d - lin_only) ** 2, axis=0)
+        ss_tot_d = np.sum((y_d - y_d.mean(axis=0, keepdims=True)) ** 2, axis=0) + 1e-6
+        r2_d = np.clip(1.0 - ss_res_d / ss_tot_d, 0.0, 1.0)
 
-    # 2. Quadratic + seasonal (p=5 parameters)
-    X2 = np.column_stack([np.ones(T), t, 0.5 * (t ** 2), sin_t, cos_t])
-    b2 = np.linalg.pinv(X2) @ Y  # (5, N)
-    pred2 = X2 @ b2
-    rss2 = np.sum((Y - pred2) ** 2, axis=0)
-    accel = b2[2]
+        b2 = np.linalg.pinv(X2_full) @ Y
+        rss2 = np.sum((Y - X2_full @ b2) ** 2, axis=0)
+        df2 = max(1, T - 5)
+        f_stat = np.maximum(0.0, (rss1 - rss2) / np.maximum(1e-9, rss2 / df2))
 
-    # Exact nested F-test for quadratic acceleration term (df1=1, df2=T-5)
-    df2 = max(1, T - 5)
-    f_stat = np.maximum(0.0, (rss1 - rss2) / np.maximum(1e-9, rss2 / df2))
-    p_accel = f_dist.sf(f_stat, 1, df2)
+        vel_deseas[all_ok] = b1[1]
+        accel[all_ok] = b2[2]
+        p_accel[all_ok] = f_dist.sf(f_stat, 1, df2)
+        seas_amp[all_ok] = np.hypot(b1[2], b1[3])
+        r2_deseas[all_ok] = r2_d
+        persistence[all_ok] = (-b1[1]) * (0.25 + 0.75 * r2_d)
 
-    # Signed monotonic subsidence persistence (>0 = persistent subsidence; seasonal noise -> ~0)
-    persistence = (-vel_deseas) * (0.25 + 0.75 * r2_deseas)
+    # 2. Exact masked per-pixel OLS path for partially missing pixels (never imputes NaN -> 0!)
+    min_n = max(8, int(np.ceil(min_valid_frac * T)))
+    part_idx = np.where((~all_ok) & (n_valid >= min_n))[0]
+    for p in part_idx:
+        vm = valid[:, p]
+        tv = t[vm]
+        if (tv[-1] - tv[0]) / total_span < min_span_frac:
+            continue
+        yv = raw[vm, p] - raw[vm, p][0]
+        X1v = X1_full[vm]
+        X2v = X2_full[vm]
+        b1p, *_ = np.linalg.lstsq(X1v, yv, rcond=None)
+        rss1p = float(np.sum((yv - X1v @ b1p) ** 2))
+        seasp = sin_t[vm] * b1p[2] + cos_t[vm] * b1p[3]
+        ydp = yv - seasp
+        linp = b1p[0] + tv * b1p[1]
+        ss_tot_p = float(np.sum((ydp - ydp.mean()) ** 2)) + 1e-6
+        r2p = float(np.clip(1.0 - np.sum((ydp - linp) ** 2) / ss_tot_p, 0.0, 1.0))
+
+        b2p, *_ = np.linalg.lstsq(X2v, yv, rcond=None)
+        rss2p = float(np.sum((yv - X2v @ b2p) ** 2))
+        df2p = max(1, int(vm.sum()) - 5)
+        f_p = max(0.0, (rss1p - rss2p) / max(1e-9, rss2p / df2p))
+
+        vel_deseas[p] = b1p[1]
+        accel[p] = b2p[2]
+        p_accel[p] = float(f_dist.sf(f_p, 1, df2p))
+        seas_amp[p] = float(np.hypot(b1p[2], b1p[3]))
+        r2_deseas[p] = r2p
+        persistence[p] = (-b1p[1]) * (0.25 + 0.75 * r2p)
 
     return {
         "vel_deseas": vel_deseas.reshape(H, W).astype(np.float32),
@@ -115,30 +174,47 @@ def fit_deseasonalized_physics_grid(
         "seas_amp_mm": seas_amp.reshape(H, W).astype(np.float32),
         "r2_deseas": r2_deseas.reshape(H, W).astype(np.float32),
         "persistence_score": persistence.reshape(H, W).astype(np.float32),
+        "valid_frac": valid_frac.reshape(H, W),
     }
 
 
 def causal_cusum_subsidence(
     ts_mm: np.ndarray,
     drift_mm: float = 0.25,
+    min_valid_frac: float = 0.70,
 ) -> Tuple[np.ndarray, np.ndarray]:
-    """Strictly causal one-sided downward CUSUM (Page-Hinkley) detector on `ts_mm(T, H, W)`.
+    """Strictly causal, NaN-aware one-sided downward CUSUM (Page-Hinkley) detector on `ts_mm(T, H, W)`.
 
-    At each step `k`, accumulates downward increments `-(ts[k] - ts[k-1]) - drift_mm` clipped at 0,
-    with ZERO look-ahead into future acquisitions. For 12-day Sentinel-1 cadence (~30 steps/yr),
-    `drift_mm=0.25` corresponds to a ~7.5 mm/yr reference allowance so sustained -15..-25 mm/yr
-    subsidence accumulates cleanly while zero-mean atmospheric noise resets to 0.
-    Returns:
-      `cusum_cube`: `(T, H, W)` causal subsidence alarm intensity (mm) at every date
-      `cusum_final`: `(H, W)` final accumulated alarm score
+    NEVER imputes missing NaN epochs to 0.0:
+      - When epoch `k` is NaN at pixel `(y, x)`, CUSUM holds its previous value without creating a
+        spurious jump. When the next valid epoch arrives after `gap` skipped steps, the increment is
+        measured from `last_valid_y` with proportional drift allowance `drift_mm * gap`.
+      - Pixels with fewer than `min_valid_frac * T` valid epochs return NaN in `cusum_final`.
     """
     T, H, W = ts_mm.shape
-    y = np.nan_to_num(ts_mm - ts_mm[0:1], nan=0.0).astype(np.float32)
     cusum = np.zeros((T, H, W), dtype=np.float32)
-    for k in range(1, T):
-        step_down = -(y[k] - y[k - 1])  # positive when ground subsides further
-        cusum[k] = np.maximum(0.0, cusum[k - 1] + step_down - drift_mm)
-    return cusum, cusum[-1]
+    last_y = np.full((H, W), np.nan, dtype=np.float32)
+    last_k = np.full((H, W), -1, dtype=np.int32)
+    valid_cnt = np.zeros((H, W), dtype=np.int32)
+
+    for k in range(T):
+        yk = ts_mm[k]
+        fin = np.isfinite(yk)
+        valid_cnt += fin.astype(np.int32)
+        if k > 0:
+            cusum[k] = cusum[k - 1]
+        has_prev = fin & (last_k >= 0)
+        if has_prev.any():
+            gap = (k - last_k[has_prev]).astype(np.float32)
+            step_down = -(yk[has_prev] - last_y[has_prev])
+            cusum[k][has_prev] = np.maximum(0.0, cusum[k - 1][has_prev] + step_down - drift_mm * gap)
+        last_y[fin] = yk[fin]
+        last_k[fin] = k
+
+    cusum_final = cusum[-1].copy()
+    insufficient = valid_cnt < max(4, int(np.ceil(min_valid_frac * T)))
+    cusum_final[insufficient] = np.nan
+    return cusum, cusum_final
 
 
 def build_s2_water_area_series(
