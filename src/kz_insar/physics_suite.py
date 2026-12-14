@@ -120,12 +120,14 @@ def fit_deseasonalized_physics_grid(
 
 def causal_cusum_subsidence(
     ts_mm: np.ndarray,
-    drift_mm: float = 1.5,
+    drift_mm: float = 0.25,
 ) -> Tuple[np.ndarray, np.ndarray]:
     """Strictly causal one-sided downward CUSUM (Page-Hinkley) detector on `ts_mm(T, H, W)`.
 
     At each step `k`, accumulates downward increments `-(ts[k] - ts[k-1]) - drift_mm` clipped at 0,
-    with ZERO look-ahead into future acquisitions.
+    with ZERO look-ahead into future acquisitions. For 12-day Sentinel-1 cadence (~30 steps/yr),
+    `drift_mm=0.25` corresponds to a ~7.5 mm/yr reference allowance so sustained -15..-25 mm/yr
+    subsidence accumulates cleanly while zero-mean atmospheric noise resets to 0.
     Returns:
       `cusum_cube`: `(T, H, W)` causal subsidence alarm intensity (mm) at every date
       `cusum_final`: `(H, W)` final accumulated alarm score
@@ -204,10 +206,36 @@ def build_s2_water_area_series(
             except Exception:
                 continue
 
+    dates_arr = np.array(dates_out)
+    areas_arr = np.array(areas_km2, dtype=np.float32)
+    fracs_arr = np.array(fracs, dtype=np.float32)
+
+    # Filter out winter ice cover (northern lakes lat > 48 in Nov-Apr) & single-scene cloud/haze dips
+    if len(areas_arr) >= 4:
+        lat_mid = 0.5 * (water_bbox_wgs84[1] + water_bbox_wgs84[3])
+        keep = np.ones(len(areas_arr), dtype=bool)
+        if lat_mid > 48.0:
+            months = np.array([int(d[5:7]) for d in dates_arr])
+            keep &= (months >= 5) & (months <= 10)
+        # Drop severe negative single-date cloud/ice outliers (< 35% of positive median)
+        pos = areas_arr[keep & (areas_arr > 0.1)]
+        if len(pos) >= 3:
+            med_a = float(np.median(pos))
+            keep &= areas_arr >= 0.35 * med_a
+        # Remove isolated 1-step downward spikes (> 25% drop relative to both immediate neighbors)
+        idx_k = np.where(keep)[0]
+        if len(idx_k) >= 5:
+            a_k = areas_arr[idx_k]
+            for j in range(1, len(idx_k) - 1):
+                nbr = 0.5 * (a_k[j - 1] + a_k[j + 1])
+                if nbr > 0 and a_k[j] < 0.72 * nbr:
+                    keep[idx_k[j]] = False
+        dates_arr, areas_arr, fracs_arr = dates_arr[keep], areas_arr[keep], fracs_arr[keep]
+
     return {
-        "dates": np.array(dates_out),
-        "area_km2": np.array(areas_km2, dtype=np.float32),
-        "water_frac": np.array(fracs, dtype=np.float32),
+        "dates": dates_arr,
+        "area_km2": areas_arr,
+        "water_frac": fracs_arr,
     }
 
 
@@ -264,30 +292,42 @@ def classify_physical_regime(
     num_tri_zero_frac: float,
     tcoh_med: float,
     opt_change_z: float,
+    n_qc_px: int = 0,
+    role: str = "",
     r_hydro_detrended: Optional[float] = None,
     vel_up_mmyr: Optional[float] = None,
     vel_ew_mmyr: Optional[float] = None,
 ) -> Dict[str, str]:
     """Deterministic, zero-shortcut engineering attribution of a monitored structure/zone."""
-    if not np.isfinite(vel_mmyr) or tcoh_med < 0.70 or num_tri_zero_frac < 0.50:
+    has_enough_qc = (num_tri_zero_frac >= 0.50) or (n_qc_px >= 250)
+    if not np.isfinite(vel_mmyr) or tcoh_med < 0.65 or not has_enough_qc:
         return {
             "status": "INCONCLUSIVE_QC",
-            "mechanism": "Insufficient phase closure or temporal coherence",
+            "mechanism": f"Insufficient phase closure ({num_tri_zero_frac*100:.1f}% nTri==0, {n_qc_px} QC px) or coherence ({tcoh_med:.2f})",
         }
 
+    partial_note = f" [partial QC: {num_tri_zero_frac*100:.0f}% nTri==0, {n_qc_px} clean px]" if num_tri_zero_frac < 0.70 else ""
     abs_v = abs(vel_mmyr)
+    is_dam_role = role in ("dam_crest", "dam_slope", "dam_toe", "dam_ref")
+
     if abs_v < max(3.0, limit_2sigma_mmyr):
-        if r_hydro_detrended is not None and np.isfinite(r_hydro_detrended) and abs(r_hydro_detrended) >= 0.50:
+        if is_dam_role and r_hydro_detrended is not None and np.isfinite(r_hydro_detrended) and abs(r_hydro_detrended) >= 0.50:
             return {
                 "status": "STABLE_HYDRO_ELASTIC",
-                "mechanism": f"Within 2sigma (±{limit_2sigma_mmyr:.1f} mm/yr); reversible water-load breathing (r={r_hydro_detrended:+.2f})",
+                "mechanism": f"Within 2sigma (±{limit_2sigma_mmyr:.1f} mm/yr); reversible water-load breathing (r={r_hydro_detrended:+.2f}){partial_note}",
             }
         return {
             "status": "STABLE_BELOW_2SIGMA",
-            "mechanism": f"No irreversible LOS trend above ±{limit_2sigma_mmyr:.1f} mm/yr (2sigma dam floor)",
+            "mechanism": f"No irreversible LOS trend above ±{limit_2sigma_mmyr:.1f} mm/yr (2sigma dam floor){partial_note}",
         }
 
-    # Significant signal above 2sigma! Separate surface earthworks vs undisturbed creep, plus 2D kinematics
+    # Significant signal above 2sigma! Separate agricultural background, earthworks, and undisturbed creep
+    if role == "cropland_control":
+        return {
+            "status": "AGRICULTURAL_SUBSIDENCE",
+            "mechanism": f"Irrigated cropland / groundwater compaction ({vel_mmyr:+.1f} mm/yr, not an engineered dam){partial_note}",
+        }
+
     kin = "1D LOS"
     if vel_up_mmyr is not None and vel_ew_mmyr is not None and np.isfinite(vel_up_mmyr) and np.isfinite(vel_ew_mmyr):
         if abs(vel_up_mmyr) >= 1.5 * abs(vel_ew_mmyr):
@@ -300,10 +340,10 @@ def classify_physical_regime(
     if opt_change_z >= 1.8:
         return {
             "status": "ACTIVE_EARTHWORKS_OR_MINING",
-            "mechanism": f"Significant motion ({vel_mmyr:+.1f} mm/yr, {kin}) with strong S2 optical surface change (z={opt_change_z:+.2f})",
+            "mechanism": f"Significant motion ({vel_mmyr:+.1f} mm/yr, {kin}) with strong S2 optical change (z={opt_change_z:+.2f}){partial_note}",
         }
 
     return {
         "status": "SILENT_GEOTECHNICAL_CREEP",
-        "mechanism": f"Significant persistent motion ({vel_mmyr:+.1f} mm/yr, {kin}) on optically undisturbed surface (z={opt_change_z:+.2f})",
+        "mechanism": f"Significant persistent motion ({vel_mmyr:+.1f} mm/yr, {kin}) on optically undisturbed surface (z={opt_change_z:+.2f}){partial_note}",
     }

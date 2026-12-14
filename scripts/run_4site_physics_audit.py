@@ -187,6 +187,7 @@ def build_leaflet_portal(
     status_colors = {
         "SILENT_GEOTECHNICAL_CREEP": "#dc2626",
         "ACTIVE_EARTHWORKS_OR_MINING": "#f97316",
+        "AGRICULTURAL_SUBSIDENCE": "#eab308",
         "STABLE_HYDRO_ELASTIC": "#0284c7",
         "STABLE_BELOW_2SIGMA": "#16a34a",
         "INCONCLUSIVE_QC": "#64748b",
@@ -259,6 +260,7 @@ def build_leaflet_portal(
   <b>Physical Attribution</b><br/>
   <span class="dot" style="background:#dc2626"></span>Silent Geotechnical Creep<br/>
   <span class="dot" style="background:#f97316"></span>Active Earthworks / Mining<br/>
+  <span class="dot" style="background:#eab308"></span>Agricultural / Groundwater Compaction<br/>
   <span class="dot" style="background:#0284c7"></span>Stable (Hydro-Elastic Breathing)<br/>
   <span class="dot" style="background:#16a34a"></span>Stable (&lt; 2&sigma; Dam Limit)<br/>
   <span class="dot" style="background:#64748b"></span>Inconclusive QC
@@ -352,7 +354,7 @@ def main():
 
         # Pure-physics vectorized grid fit + strictly causal CUSUM
         phys = fit_deseasonalized_physics_grid(ts_rel, orb_d["t_yr"])
-        cusum_cube, cusum_final = causal_cusum_subsidence(ts_rel, drift_mm=1.2)
+        cusum_cube, cusum_final = causal_cusum_subsidence(ts_rel, drift_mm=0.25)
 
         # Dual detection limits on local-background-referenced velocity
         vel_rel = phys["vel_deseas"]
@@ -422,6 +424,8 @@ def main():
                 num_tri_zero_frac=ntri_zero_frac,
                 tcoh_med=tcoh_med,
                 opt_change_z=opt_z_med,
+                n_qc_px=n_qc,
+                role=role,
                 r_hydro_detrended=hydro["r_hydro_detrended"],
                 vel_up_mmyr=vu_med,
                 vel_ew_mmyr=ve_med,
@@ -470,7 +474,7 @@ def main():
                 ref_o = (m_o["sardoba_urban_south"] | m_o["sardoba_urban_north"]) & qc_o
                 ts_o, _ = subtract_local_background(orb_o["ts_mm"], ref_o)
                 ph_o = fit_deseasonalized_physics_grid(ts_o, orb_o["t_yr"])
-                cu_cube, cu_fin = causal_cusum_subsidence(ts_o, drift_mm=1.2)
+                cu_cube, cu_fin = causal_cusum_subsidence(ts_o, drift_mm=0.25)
 
                 m_dam = m_o["sardoba_north_dam"] & qc_o
                 m_bg = (m_o["sardoba_ag_fields"] | m_o["sardoba_urban_south"] | m_o["sardoba_urban_north"]) & qc_o
@@ -500,12 +504,14 @@ def main():
                     q_idx = np.linspace(max(4, len(orb_o["dates"]) // 5), len(orb_o["dates"]) - 1, 5).round().astype(int)
                     causal_pts = []
                     for qi in q_idx:
-                        causal_pts.append({
+                        pt = {
                             "date": orb_o["dates"][qi],
                             "dam_p90": float(np.nanpercentile(cu_cube[qi][m_dam], 90)),
                             "bg_p90": float(np.nanpercentile(cu_cube[qi][m_bg], 90)),
                             "auc": float(roc_auc_score(y_true, np.concatenate([cu_cube[qi][m_dam], cu_cube[qi][m_bg]]))),
-                        })
+                        }
+                        causal_pts.append(pt)
+                        print(f"    [Causal CUSUM <= {pt['date']}] AUC={pt['auc']:.3f} | Dam p90={pt['dam_p90']:5.1f} vs BG p90={pt['bg_p90']:5.1f} mm")
                     plot_cache["sardoba_causal"] = causal_pts
 
         plot_cache[sid] = {
