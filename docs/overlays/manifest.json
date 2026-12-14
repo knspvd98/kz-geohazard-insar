@@ -1,0 +1,98 @@
+{
+  "sardoba_breach_2020": {
+    "site_id": "sardoba_breach_2020",
+    "file": "overlays/sardoba_breach_2020_vel.png",
+    "layer_type": "2D Vertical Up-Down",
+    "vmin": -25.0,
+    "vmax": 25.0,
+    "units": "mm/yr",
+    "bounds": [
+      [
+        40.239782,
+        68.277453
+      ],
+      [
+        40.440133,
+        68.521902
+      ]
+    ],
+    "valid_px": 86142,
+    "shape": [
+      557,
+      518
+    ],
+    "size_kb": 325.4
+  },
+  "shardara_dam": {
+    "site_id": "shardara_dam",
+    "file": "overlays/shardara_dam_vel.png",
+    "layer_type": "2D Vertical Up-Down",
+    "vmin": -15.0,
+    "vmax": 15.0,
+    "units": "mm/yr",
+    "bounds": [
+      [
+        41.149851,
+        67.846259
+      ],
+      [
+        41.350182,
+        68.082576
+      ]
+    ],
+    "valid_px": 104782,
+    "shape": [
+      557,
+      494
+    ],
+    "size_kb": 365.2
+  },
+  "aktogay_mine": {
+    "site_id": "aktogay_mine",
+    "file": "overlays/aktogay_mine_vel.png",
+    "layer_type": "2D Vertical Up-Down",
+    "vmin": -25.0,
+    "vmax": 25.0,
+    "units": "mm/yr",
+    "bounds": [
+      [
+        46.839984,
+        79.814478
+      ],
+      [
+        47.080031,
+        80.163559
+      ]
+    ],
+    "valid_px": 364146,
+    "shape": [
+      668,
+      663
+    ],
+    "size_kb": 486.0
+  },
+  "kostanay_ssgpo_karatomar": {
+    "site_id": "kostanay_ssgpo_karatomar",
+    "file": "overlays/kostanay_ssgpo_karatomar_vel.png",
+    "layer_type": "1D DESC LOS",
+    "vmin": -15.0,
+    "vmax": 15.0,
+    "units": "mm/yr",
+    "bounds": [
+      [
+        52.869132,
+        62.989844
+      ],
+      [
+        53.100765,
+        63.392498
+      ]
+    ],
+    "valid_px": 242302,
+    "shape": [
+      645,
+      675
+    ],
+    "size_kb": 764.0
+  }
+}
