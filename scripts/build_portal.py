@@ -358,6 +358,11 @@ def build_portal() -> Path:
     cursor: pointer;
   }}
 
+  .leaflet-image-overlay {{
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+  }}
+
   /* Clean light Leaflet controls & popups */
   .leaflet-bar {{
     border: 1px solid var(--line-strong) !important;

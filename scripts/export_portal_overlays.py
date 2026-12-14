@@ -30,10 +30,11 @@ from shapely.ops import transform as shp_transform
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 SITE_SPECS = {
-    "sardoba_breach_2020": {"aoi": "aoi/sardoba_2020.geojson", "urban_ref": "sardoba_urban_south", "vmax": 25.0},
-    "shardara_dam": {"aoi": "aoi/shardara_2026.geojson", "urban_ref": "shardara_urban_ctrl", "vmax": 15.0},
-    "aktogay_mine": {"aoi": "aoi/aktogay_2026.geojson", "urban_ref": "aktogay_plant_ctrl", "vmax": 25.0},
-    "kostanay_ssgpo_karatomar": {"aoi": "aoi/kostanay_stage2.geojson", "urban_ref": "ctrl_rudny_urban", "vmax": 15.0},
+    "sardoba_breach_2020": {"aoi": "aoi/sardoba_2020.geojson", "urban_ref": "sardoba_urban_south", "vmax": 25.0, "prefer_1d": False},
+    # Shardara DESC has native OPERA L4 TROPO (97.3% nTri==0, std 1.42 mm/yr); ASC height_corr has +6.3 mm/yr lake-breeze bias
+    "shardara_dam": {"aoi": "aoi/shardara_2026.geojson", "urban_ref": "shardara_urban_ctrl", "vmax": 15.0, "prefer_1d": True},
+    "aktogay_mine": {"aoi": "aoi/aktogay_2026.geojson", "urban_ref": "aktogay_plant_ctrl", "vmax": 25.0, "prefer_1d": False},
+    "kostanay_ssgpo_karatomar": {"aoi": "aoi/kostanay_stage2.geojson", "urban_ref": "ctrl_rudny_urban", "vmax": 15.0, "prefer_1d": True},
 }
 
 
@@ -114,7 +115,7 @@ def export_site_overlay(site_id: str, spec: dict, site_dir: Path, out_dir: Path,
     src_tf = from_origin(float(attrs["X_FIRST"]), float(attrs["Y_FIRST"]), abs(float(attrs["X_STEP"])), abs(float(attrs["Y_STEP"])))
 
     qc = np.isfinite(orb_d["vel"]) & (orb_d["tcoh"] >= tcoh_min) & (orb_d["ntri"] == 0)
-    vu = _load_2d_up(site_dir, (H, W))
+    vu = None if spec.get("prefer_1d") else _load_2d_up(site_dir, (H, W))
     if vu is not None:
         layer_type = "2D Vertical Up-Down"
         raw = vu
@@ -124,7 +125,7 @@ def export_site_overlay(site_id: str, spec: dict, site_dir: Path, out_dir: Path,
             if orb_a["tcoh"].shape == (H, W):
                 qc = qc & (orb_a["tcoh"] >= tcoh_min) & (orb_a["ntri"] == 0)
     else:
-        layer_type = "1D DESC LOS"
+        layer_type = "1D DESC LOS (OPERA)" if site_id == "shardara_dam" else "1D DESC LOS"
         raw = orb_d["vel"]
 
     # Local-reference relative to urban control median (0 mm/yr = stable built-up ground)
@@ -160,7 +161,7 @@ def export_site_overlay(site_id: str, spec: dict, site_dir: Path, out_dir: Path,
     vmax = float(spec["vmax"])
     valid = np.isfinite(dst_arr)
     norm = np.clip((dst_arr + vmax) / (2.0 * vmax), 0.0, 1.0)
-    rgba = (cm.get_cmap("RdBu")(np.where(valid, norm, 0.5)) * 255.0).astype(np.uint8)
+    rgba = (matplotlib.colormaps["RdBu"](np.where(valid, norm, 0.5)) * 255.0).astype(np.uint8)
     rgba[..., 3] = np.where(valid, 235, 0).astype(np.uint8)
 
     png_name = f"{site_id}_vel.png"

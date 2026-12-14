@@ -26,7 +26,7 @@
   "shardara_dam": {
     "site_id": "shardara_dam",
     "file": "overlays/shardara_dam_vel.png",
-    "layer_type": "2D Vertical Up-Down",
+    "layer_type": "1D DESC LOS (OPERA)",
     "vmin": -15.0,
     "vmax": 15.0,
     "units": "mm/yr",
@@ -40,12 +40,12 @@
         68.082576
       ]
     ],
-    "valid_px": 104782,
+    "valid_px": 115199,
     "shape": [
       557,
       494
     ],
-    "size_kb": 365.2
+    "size_kb": 383.6
   },
   "aktogay_mine": {
     "site_id": "aktogay_mine",
