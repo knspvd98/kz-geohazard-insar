@@ -74,13 +74,10 @@ def read_s2_multispectral_crop(
                 ).astype(np.float32)
             arrays[b] = arr
 
-    g, r, bl, nir, sw = (
-        arrays["green"],
-        arrays["red"],
-        arrays["blue"],
-        arrays["nir"],
-        arrays["swir16"],
-    )
-    arrays["ndwi"] = (g - nir) / np.maximum(1.0, g + nir)
-    arrays["bsi"] = ((sw + r) - (nir + bl)) / np.maximum(1.0, (sw + r) + (nir + bl))
+    if "green" in arrays and "nir" in arrays:
+        g, nir = arrays["green"], arrays["nir"]
+        arrays["ndwi"] = (g - nir) / np.maximum(1.0, g + nir)
+    if all(k in arrays for k in ("red", "blue", "nir", "swir16")):
+        r, bl, nir, sw = arrays["red"], arrays["blue"], arrays["nir"], arrays["swir16"]
+        arrays["bsi"] = ((sw + r) - (nir + bl)) / np.maximum(1.0, (sw + r) + (nir + bl))
     return arrays

@@ -1,0 +1,86 @@
+{
+  "type": "FeatureCollection",
+  "name": "shardara_2026_s2_verified",
+  "crs": { "type": "name", "properties": { "name": "urn:ogc:def:crs:OGC:1.3:CRS84" } },
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "shardara_main_dam",
+        "name": "Shardara Main Embankment Dam & HPP Spillway (5.3 km)",
+        "role": "dam_crest",
+        "verified_on": "Sentinel-2 L2A 10m 2026-07-19 (cloud 0.00%)",
+        "pixel_inclusion_rule": "all_touched=False"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [67.9100, 41.2522],
+          [67.9605, 41.2450],
+          [67.9685, 41.2484],
+          [67.9670, 41.2500],
+          [67.9600, 41.2470],
+          [67.9100, 41.2542],
+          [67.9100, 41.2522]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "shardara_urban_ctrl",
+        "name": "Stable Urban Control (Central Shardara Town, ~2 km NE of HPP)",
+        "role": "urban_control",
+        "verified_on": "Sentinel-2 L2A 10m 2026-07-19"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [67.9750, 41.2560],
+          [68.0050, 41.2560],
+          [68.0050, 41.2780],
+          [67.9750, 41.2780],
+          [67.9750, 41.2560]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "shardara_natural_ctrl",
+        "name": "Stable Natural Steppe Control (Dry Plateau East of Town)",
+        "role": "natural_control",
+        "verified_on": "Sentinel-2 L2A 10m 2026-07-19"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [68.0150, 41.2680],
+          [68.0450, 41.2680],
+          [68.0450, 41.2880],
+          [68.0150, 41.2880],
+          [68.0150, 41.2680]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "shardara_ag_west",
+        "name": "Irrigated Agricultural Fields (Kyzylkum Canal NW of Dam)",
+        "role": "cropland_control",
+        "verified_on": "Sentinel-2 L2A 10m 2026-07-19"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [67.9100, 41.2650],
+          [67.9260, 41.2650],
+          [67.9260, 41.2920],
+          [67.9100, 41.2920],
+          [67.9100, 41.2650]
+        ]]
+      }
+    }
+  ]
+}

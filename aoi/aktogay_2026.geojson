@@ -1,0 +1,114 @@
+{
+  "type": "FeatureCollection",
+  "name": "aktogay_2026_s2_verified",
+  "crs": { "type": "name", "properties": { "name": "urn:ogc:def:crs:OGC:1.3:CRS84" } },
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "aktogay_tsf_dam",
+        "name": "Aktogay Tailings Storage Facility Southern Embankment Dam",
+        "role": "dam_crest",
+        "verified_on": "Sentinel-2 L2A 10m 2026-07-10",
+        "pixel_inclusion_rule": "all_touched=False"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [79.8520, 46.9050],
+          [79.8650, 46.8935],
+          [79.8880, 46.8890],
+          [79.9150, 46.8915],
+          [79.9420, 46.8985],
+          [79.9510, 46.9045],
+          [79.9485, 46.9070],
+          [79.9400, 46.9012],
+          [79.9150, 46.8942],
+          [79.8880, 46.8918],
+          [79.8670, 46.8962],
+          [79.8550, 46.9070],
+          [79.8520, 46.9050]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "aktogay_tsf_beach",
+        "name": "Aktogay TSF Tailings Deposition Beach / Pond Interior",
+        "role": "beach_pond",
+        "verified_on": "Sentinel-2 L2A 10m 2026-07-10"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [79.8580, 46.9060],
+          [79.8720, 46.8975],
+          [79.9150, 46.8960],
+          [79.9420, 46.9035],
+          [79.9280, 46.9195],
+          [79.8850, 46.9195],
+          [79.8580, 46.9140],
+          [79.8580, 46.9060]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "aktogay_open_pit",
+        "name": "Aktogay Copper Open Pit & Active Benches",
+        "role": "open_pit",
+        "verified_on": "Sentinel-2 L2A 10m 2026-07-10"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [79.9550, 46.9580],
+          [79.9980, 46.9580],
+          [79.9980, 46.9840],
+          [79.9550, 46.9840],
+          [79.9550, 46.9580]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "aktogay_plant_ctrl",
+        "name": "Aktogay Concentrator Plant & Buildings (Industrial Hard Targets)",
+        "role": "urban_control",
+        "verified_on": "Sentinel-2 L2A 10m 2026-07-10"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [79.9250, 46.9430],
+          [79.9530, 46.9430],
+          [79.9530, 46.9590],
+          [79.9250, 46.9590],
+          [79.9250, 46.9430]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "aktogay_natural_ctrl",
+        "name": "Stable Semi-Arid Steppe Control (~5 km NW of Mine)",
+        "role": "natural_control",
+        "verified_on": "Sentinel-2 L2A 10m 2026-07-10"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [79.8600, 47.0150],
+          [79.9200, 47.0150],
+          [79.9200, 47.0480],
+          [79.8600, 47.0480],
+          [79.8600, 47.0150]
+        ]]
+      }
+    }
+  ]
+}

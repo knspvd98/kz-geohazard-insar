@@ -1,0 +1,110 @@
+{
+  "type": "FeatureCollection",
+  "name": "sardoba_2020_s2_verified",
+  "crs": { "type": "name", "properties": { "name": "urn:ogc:def:crs:OGC:1.3:CRS84" } },
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "sardoba_north_dam",
+        "name": "Sardoba Northern Embankment (PK 6-10, May 1 2020 breach wall)",
+        "role": "dam_crest",
+        "verified_on": "Sentinel-2 L2A 10m 2019-07-19 (cloud 0.00%)",
+        "pixel_inclusion_rule": "all_touched=False"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [68.4205, 40.3596],
+          [68.4582, 40.3596],
+          [68.4702, 40.3652],
+          [68.4765, 40.3795],
+          [68.4740, 40.3806],
+          [68.4680, 40.3668],
+          [68.4574, 40.3618],
+          [68.4205, 40.3618],
+          [68.4205, 40.3596]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "sardoba_west_dam",
+        "name": "Sardoba Western Embankment (N-S & SW arm)",
+        "role": "dam_crest",
+        "verified_on": "Sentinel-2 L2A 10m 2019-07-19",
+        "pixel_inclusion_rule": "all_touched=False"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [68.4198, 40.3602],
+          [68.4222, 40.3602],
+          [68.4222, 40.3340],
+          [68.4388, 40.3204],
+          [68.4368, 40.3190],
+          [68.4198, 40.3332],
+          [68.4198, 40.3602]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "sardoba_urban_south",
+        "name": "Stable Urban Control South (compact village, ~3.5 km SW of NW corner)",
+        "role": "urban_control",
+        "verified_on": "Sentinel-2 L2A 10m 2019-07-19"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [68.4080, 40.2965],
+          [68.4245, 40.2965],
+          [68.4245, 40.3080],
+          [68.4080, 40.3080],
+          [68.4080, 40.2965]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "sardoba_urban_north",
+        "name": "Stable Urban Control North (compact settlement, ~4 km NW)",
+        "role": "urban_control",
+        "verified_on": "Sentinel-2 L2A 10m 2019-07-19"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [68.3810, 40.3910],
+          [68.3945, 40.3910],
+          [68.3945, 40.3995],
+          [68.3810, 40.3995],
+          [68.3810, 40.3910]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "sardoba_ag_fields",
+        "name": "Irrigated Agricultural Fields West (false-alarm stress test)",
+        "role": "cropland_control",
+        "verified_on": "Sentinel-2 L2A 10m 2019-07-19"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [68.3450, 40.3000],
+          [68.3950, 40.3000],
+          [68.3950, 40.3350],
+          [68.3450, 40.3350],
+          [68.3450, 40.3000]
+        ]]
+      }
+    }
+  ]
+}

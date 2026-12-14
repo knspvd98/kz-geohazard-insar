@@ -1,0 +1,597 @@
+"""End-to-end 4-Site Pure-Physics InSAR Audit, Hydro-Elastic Coupling, 300-DPI Figures & Interactive Portal.
+
+Runs with ZERO Deep Learning and ZERO LLM dependencies on CPU or GPU.
+Auto-discovers the 4 sites (`kostanay_ssgpo_karatomar`, `sardoba_breach_2020`, `aktogay_mine`, `shardara_dam`)
+under given search roots (e.g., `/kaggle/working/kz_data` and `/kaggle/input`).
+
+Outputs (written to `--out-dir`):
+  - `physics_audit_4sites.csv` & `physics_audit_4sites.json`
+  - `sardoba_exact_polygon_benchmark.json` (Pure-Physics vs Raw MintPy on exact GeoJSON dam crest!)
+  - `fig_4site_physics_summary.png` (300 DPI)
+  - `kz_geohazard_portal.html` (Interactive Leaflet portal with Esri World Imagery + CartoDB Positron)
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import warnings
+from pathlib import Path
+from typing import Dict, List, Optional, Tuple
+
+import h5py
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+import pyproj
+import rasterio
+from rasterio.features import rasterize
+from scipy.ndimage import zoom
+from shapely.geometry import shape as shp_shape
+from shapely.ops import transform as shp_transform
+from sklearn.metrics import roc_auc_score
+
+warnings.filterwarnings("ignore", category=DeprecationWarning)
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO_ROOT / "src"))
+
+from kz_insar.models.multimodal_attr import robust_zscore_scene
+from kz_insar.physics_suite import (
+    build_s2_water_area_series,
+    causal_cusum_subsidence,
+    classify_physical_regime,
+    compute_hydro_elastic_coupling,
+    dates_to_decimal_years,
+    fit_deseasonalized_physics_grid,
+    subtract_local_background,
+)
+from kz_insar.s2_optical import read_s2_multispectral_crop, search_s2_l2a
+from kz_insar.validation import audit_timeseries, compute_dual_detection_limits
+
+
+def find_site_dir(site_id: str, roots: List[Path]) -> Optional[Path]:
+    for root in roots:
+        if not root.exists():
+            continue
+        hits = [p for p in root.rglob(site_id) if p.is_dir() and (p / "DESC").exists()]
+        if hits:
+            return hits[0]
+    return None
+
+
+def load_mintpy_orbit(site_dir: Path, orbit: str) -> Dict:
+    mdir = site_dir / orbit / "mintpy"
+    ts_files = sorted(mdir.glob("timeseries_*demErr.h5"))
+    ts_path = ts_files[-1] if ts_files else (mdir / "timeseries.h5")
+    with h5py.File(ts_path, "r") as f:
+        ts_mm = f["timeseries"][:].astype(np.float32) * 1000.0
+        dates = [d.decode() if isinstance(d, bytes) else str(d) for d in f["date"][:]]
+        attrs = dict(f.attrs)
+    with h5py.File(mdir / "velocity.h5", "r") as f:
+        vel = f["velocity"][:].astype(np.float32) * 1000.0
+        if "EPSG" not in attrs:
+            attrs.update(dict(f.attrs))
+    with h5py.File(mdir / "temporalCoherence.h5", "r") as f:
+        tcoh = f[list(f.keys())[0]][:].astype(np.float32)
+    with h5py.File(mdir / "numTriNonzeroIntAmbiguity.h5", "r") as f:
+        ntri = f[list(f.keys())[0]][:].astype(np.float32)
+    with h5py.File(mdir / "inputs/geometryGeo.h5", "r") as f:
+        dem = f["height"][:].astype(np.float32)
+    return {
+        "ts_mm": ts_mm,
+        "dates": dates,
+        "t_yr": dates_to_decimal_years(dates),
+        "vel": vel,
+        "tcoh": tcoh,
+        "ntri": ntri,
+        "dem": dem,
+        "attrs": attrs,
+        "ts_name": ts_path.name,
+    }
+
+
+def load_2d_velocity(site_dir: Path, target_shape: Tuple[int, int]) -> Tuple[Optional[np.ndarray], Optional[np.ndarray]]:
+    p2d = site_dir / "2d_sbas/velocity_2d.h5"
+    if not p2d.exists():
+        return None, None
+    with h5py.File(p2d, "r") as f:
+        vu = f["vel_up_mm_yr"][:].astype(np.float32)
+        ve = f["vel_ew_mm_yr"][:].astype(np.float32)
+    if vu.shape != target_shape:
+        s = (target_shape[0] / vu.shape[0], target_shape[1] / vu.shape[1])
+        vu = zoom(np.nan_to_num(vu, nan=0.0), s, order=1)
+        ve = zoom(np.nan_to_num(ve, nan=0.0), s, order=1)
+    return vu, ve
+
+
+def rasterize_geojson(geojson_path: Path, attrs: dict, shape: Tuple[int, int]) -> Tuple[Dict[str, np.ndarray], List[dict]]:
+    H, W = shape
+    epsg = int(attrs.get("EPSG", 32642))
+    x0, dx = float(attrs["X_FIRST"]), float(attrs["X_STEP"])
+    y0, dy = float(attrs["Y_FIRST"]), float(attrs["Y_STEP"])
+    tf = rasterio.transform.from_origin(x0, y0, abs(dx), abs(dy))
+    tr = pyproj.Transformer.from_crs("EPSG:4326", f"EPSG:{epsg}", always_xy=True).transform
+    with open(geojson_path) as f:
+        feats = json.load(f)["features"]
+    masks = {}
+    for feat in feats:
+        zid = feat["properties"]["id"]
+        geom_proj = shp_transform(tr, shp_shape(feat["geometry"]))
+        masks[zid] = rasterize(
+            [(geom_proj, 1)], out_shape=(H, W), transform=tf, fill=0, all_touched=False
+        ).astype(bool)
+    return masks, feats
+
+
+def compute_opt_change_z(site_dir: Path, site_id: str, shape: Tuple[int, int], valid_mask: np.ndarray, extra_s2_dir: Path) -> Optional[np.ndarray]:
+    candidates = [
+        site_dir / "s2_optical/s2_pair.npz",
+        extra_s2_dir / f"{site_id}_s2_pair.npz",
+        extra_s2_dir / "shardara_s2_pair.npz" if site_id == "shardara_dam" else Path("/nonexistent"),
+    ]
+    s2_path = next((p for p in candidates if p.exists()), None)
+    if s2_path is None:
+        return None
+    s2 = np.load(s2_path)
+    H, W = shape
+    def rs(a):
+        return zoom(a.astype(np.float32), (H / a.shape[0], W / a.shape[1]), order=1)
+    r0, g0, b0 = rs(s2["t0_red"]), rs(s2["t0_green"]), rs(s2["t0_blue"])
+    r1, g1, b1 = rs(s2["t1_red"]), rs(s2["t1_green"]), rs(s2["t1_blue"])
+    d_rgb = np.sqrt((r1 - r0) ** 2 + (g1 - g0) ** 2 + (b1 - b0) ** 2)
+    z_rgb = robust_zscore_scene(d_rgb, valid_mask)
+    if "t0_bsi" in s2 and "t1_bsi" in s2:
+        d_bsi = np.abs(rs(s2["t1_bsi"]) - rs(s2["t0_bsi"]))
+        z_bsi = robust_zscore_scene(d_bsi, valid_mask)
+        return np.maximum(z_rgb, z_bsi).astype(np.float32)
+    return z_rgb.astype(np.float32)
+
+
+def build_leaflet_portal(
+    out_html: Path,
+    site_configs: dict,
+    zone_rows: List[dict],
+    geojson_by_site: Dict[str, List[dict]],
+) -> None:
+    """Write a standalone interactive Leaflet portal using Esri World Imagery + CartoDB Positron (zero OSM 403!)."""
+    row_lookup = {(r["site_id"], r["zone_id"]): r for r in zone_rows}
+    status_colors = {
+        "SILENT_GEOTECHNICAL_CREEP": "#dc2626",
+        "ACTIVE_EARTHWORKS_OR_MINING": "#f97316",
+        "STABLE_HYDRO_ELASTIC": "#0284c7",
+        "STABLE_BELOW_2SIGMA": "#16a34a",
+        "INCONCLUSIVE_QC": "#64748b",
+    }
+
+    features_js = []
+    for sid, feats in geojson_by_site.items():
+        for feat in feats:
+            zid = feat["properties"]["id"]
+            r = row_lookup.get((sid, zid))
+            if not r:
+                continue
+            props = {
+                "site_id": sid,
+                "site_name": site_configs[sid]["name"],
+                "zone_id": zid,
+                "zone_name": feat["properties"].get("name", zid),
+                "role": feat["properties"].get("role", ""),
+                "color": status_colors.get(r["status"], "#64748b"),
+                "status": r["status"],
+                "mechanism": r["mechanism"],
+                "n_px": r["n_qc_px"],
+                "vel_rel": r["vel_rel_mmyr"],
+                "lodo": f"[{r['lodo_min']}, {r['lodo_max']}]",
+                "ci95": f"[{r['boot_ci95_lo']}, {r['boot_ci95_hi']}]",
+                "accel": r["accel_mmyr2"],
+                "p_accel": r["p_accel"],
+                "vel_up": r["vel_up_rel_mmyr"],
+                "vel_ew": r["vel_ew_rel_mmyr"],
+                "r_hydro": r["r_hydro_detrended"],
+                "limit_2s": r["dam_2sigma_mmyr"],
+                "opt_z": r["opt_change_z"],
+            }
+            features_js.append({"type": "Feature", "properties": props, "geometry": feat["geometry"]})
+
+    site_buttons = []
+    for sid in ["sardoba_breach_2020", "shardara_dam", "aktogay_mine", "kostanay_ssgpo_karatomar"]:
+        if sid in site_configs:
+            sc = site_configs[sid]
+            site_buttons.append((sid, sc["name"].split("(")[0].strip(), sc["center_lat"], sc["center_lon"]))
+
+    btn_html = "\n".join(
+        f'<button onclick="map.flyTo([{lat}, {lon}], 13)" style="margin:2px;padding:6px 10px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;cursor:pointer;font-size:12px;">{label}</button>'
+        for _, label, lat, lon in site_buttons
+    )
+
+    html = f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>KZ-GeoInSAR — 4-Site Pure-Physics Geohazard Portal</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  html, body, #map {{ height: 100%; margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }}
+  .panel {{ position: absolute; top: 12px; left: 54px; z-index: 1000; background: rgba(255,255,255,0.94); padding: 10px 14px; border-radius: 10px; box-shadow: 0 2px 12px rgba(0,0,0,0.18); max-width: 460px; }}
+  .legend {{ position: absolute; bottom: 24px; right: 14px; z-index: 1000; background: rgba(255,255,255,0.94); padding: 10px 12px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.18); font-size: 12px; line-height: 1.6; }}
+  .dot {{ display:inline-block; width:11px; height:11px; border-radius:3px; margin-right:6px; vertical-align:middle; }}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div class="panel">
+  <div style="font-weight:700;font-size:14px;margin-bottom:4px;">KZ-GeoInSAR — 4-Site Pure-Physics Audit Portal</div>
+  <div style="font-size:11px;color:#475569;margin-bottom:6px;">Sentinel-1 2D SBAS + OPERA TROPO + LODO/Bootstrap + Sentinel-2 NDWI Hydro-Coupling</div>
+  <div>{btn_html}</div>
+</div>
+<div class="legend">
+  <b>Physical Attribution</b><br/>
+  <span class="dot" style="background:#dc2626"></span>Silent Geotechnical Creep<br/>
+  <span class="dot" style="background:#f97316"></span>Active Earthworks / Mining<br/>
+  <span class="dot" style="background:#0284c7"></span>Stable (Hydro-Elastic Breathing)<br/>
+  <span class="dot" style="background:#16a34a"></span>Stable (&lt; 2&sigma; Dam Limit)<br/>
+  <span class="dot" style="background:#64748b"></span>Inconclusive QC
+</div>
+<script>
+const esriSat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{{z}}/{{y}}/{{x}}', {{
+  attribution: 'Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics', maxZoom: 18
+}});
+const cartoLight = L.tileLayer('https://{{s}}.basemaps.cartocdn.com/light_all/{{z}}/{{x}}/{{y}}{{r}}.png', {{
+  attribution: '&copy; CARTO', maxZoom: 19
+}});
+const map = L.map('map', {{ center: [41.253, 67.968], zoom: 12, layers: [esriSat] }});
+L.control.layers({{"Esri Satellite": esriSat, "CartoDB Light": cartoLight}}).addTo(map);
+
+const data = {json.dumps({"type": "FeatureCollection", "features": features_js}, ensure_ascii=False)};
+L.geoJSON(data, {{
+  style: f => ({{ color: f.properties.color, weight: 2.5, fillColor: f.properties.color, fillOpacity: 0.28 }}),
+  onEachFeature: (f, layer) => {{
+    const p = f.properties;
+    const fmt = v => (v === null || v === undefined || Number.isNaN(v)) ? 'n/a' : v;
+    layer.bindPopup(`
+      <div style="font-size:12px;min-width:250px;">
+        <b>${{p.zone_name}}</b><br/>
+        <span style="color:#64748b">${{p.site_name}}</span><hr style="margin:5px 0"/>
+        <b>Status:</b> <span style="color:${{p.color}};font-weight:700">${{p.status}}</span><br/>
+        <b>Mechanism:</b> ${{p.mechanism}}<br/>
+        <b>Rel. LOS vel:</b> ${{fmt(p.vel_rel)}} mm/yr (2&sigma; limit: &plusmn;${{fmt(p.limit_2s)}})<br/>
+        <b>LODO range:</b> ${{p.lodo}} | <b>95% CI:</b> ${{p.ci95}}<br/>
+        <b>Acceleration:</b> ${{fmt(p.accel)}} mm/yr&sup2; (p=${{fmt(p.p_accel)}})<br/>
+        <b>2D Up / EW:</b> ${{fmt(p.vel_up)}} / ${{fmt(p.vel_ew)}} mm/yr<br/>
+        <b>Hydro r (detrended):</b> ${{fmt(p.r_hydro)}} | <b>S2 z:</b> ${{fmt(p.opt_z)}} | <b>QC px:</b> ${{p.n_px}}
+      </div>
+    `);
+  }}
+}}).addTo(map);
+</script>
+</body>
+</html>"""
+    out_html.write_text(html, encoding="utf-8")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--roots", nargs="+", default=["/kaggle/working/kz_data", "/kaggle/input"])
+    ap.add_argument("--out-dir", default="/kaggle/working/physics_audit_outputs")
+    ap.add_argument("--skip-hydro", action="store_true", help="Skip live Sentinel-2 STAC water-area queries")
+    args = ap.parse_args()
+
+    roots = [Path(r) for r in args.roots]
+    out_dir = Path(args.out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    with open(REPO_ROOT / "configs/sites.json") as f:
+        cfg_all = json.load(f)["sites"]
+
+    active_sites = ["sardoba_breach_2020", "shardara_dam", "aktogay_mine", "kostanay_ssgpo_karatomar"]
+    zone_rows: List[dict] = []
+    geojson_by_site: Dict[str, List[dict]] = {}
+    plot_cache: Dict[str, dict] = {}
+    sardoba_benchmark: Dict[str, dict] = {}
+
+    for sid in active_sites:
+        sdir = find_site_dir(sid, roots)
+        if sdir is None:
+            print(f"[SKIP] {sid} not found in {roots}")
+            continue
+        scfg = cfg_all[sid]
+        aoi_path = REPO_ROOT / scfg["aoi_geojson"]
+        print(f"\n================ {sid} ({sdir}) ================")
+
+        orb_d = load_mintpy_orbit(sdir, "DESC")
+        H, W = orb_d["vel"].shape
+        masks, feats = rasterize_geojson(aoi_path, orb_d["attrs"], (H, W))
+        geojson_by_site[sid] = feats
+
+        qc_d = np.isfinite(orb_d["vel"]) & (orb_d["tcoh"] >= 0.75) & (orb_d["ntri"] == 0)
+        # Build urban & natural control masks from GeoJSON roles
+        urban_m = np.zeros((H, W), dtype=bool)
+        nat_m = np.zeros((H, W), dtype=bool)
+        for feat in feats:
+            r = feat["properties"].get("role", "")
+            zid = feat["properties"]["id"]
+            if r == "urban_control":
+                urban_m |= masks[zid]
+            elif r in ("natural_control", "stable_ctrl"):
+                nat_m |= masks[zid]
+
+        # Local stable background reference (prefer urban_control, fallback natural_control)
+        ref_m = urban_m if (urban_m & qc_d).sum() >= 25 else nat_m
+        ts_rel, bg_series = subtract_local_background(orb_d["ts_mm"], ref_m, qc_mask=qc_d)
+
+        # Pure-physics vectorized grid fit + strictly causal CUSUM
+        phys = fit_deseasonalized_physics_grid(ts_rel, orb_d["t_yr"])
+        cusum_cube, cusum_final = causal_cusum_subsidence(ts_rel, drift_mm=1.2)
+
+        # Dual detection limits on local-background-referenced velocity
+        vel_rel = phys["vel_deseas"]
+        limits = compute_dual_detection_limits(vel_rel, qc_d, urban_m, nat_m if nat_m.sum() > 20 else urban_m)
+        dam_limit = limits.get("natural_dam_limit_2sigma")
+        if dam_limit is None or not np.isfinite(dam_limit):
+            dam_limit = limits.get("urban_floor_2sigma", 5.0)
+        print(f"  Dual 2sigma limits: urban={limits.get('urban_floor_2sigma')} mm/yr | natural/dam={dam_limit} mm/yr")
+
+        # 2D Up-Down & East-West velocities (also background-referenced to ref_m!)
+        vu, ve = load_2d_velocity(sdir, (H, W))
+        if vu is not None and (ref_m & np.isfinite(vu)).sum() >= 10:
+            vu = vu - float(np.nanmedian(vu[ref_m]))
+            ve = ve - float(np.nanmedian(ve[ref_m]))
+
+        # Optical within-scene change z-score
+        opt_z_map = compute_opt_change_z(sdir, sid, (H, W), np.isfinite(orb_d["vel"]) & (orb_d["tcoh"] >= 0.5), Path("/kaggle/working"))
+
+        # Sentinel-2 NDWI reservoir water-area time series (for reservoir sites!)
+        water_series = None
+        if (not args.skip_hydro) and ("water_bbox_wgs84" in scfg):
+            d_start = f"{orb_d['dates'][0][:4]}-{orb_d['dates'][0][4:6]}-{orb_d['dates'][0][6:8]}"
+            d_end = f"{orb_d['dates'][-1][:4]}-{orb_d['dates'][-1][4:6]}-{orb_d['dates'][-1][6:8]}"
+            print(f"  Querying S2 NDWI water-area series ({d_start}..{d_end})...", flush=True)
+            water_series = build_s2_water_area_series(tuple(scfg["water_bbox_wgs84"]), d_start, d_end, max_cloud=10.0, max_scenes=18)
+            print(f"  -> {len(water_series['dates'])} cloud-free S2 scenes | area range: "
+                  f"{water_series['area_km2'].min():.2f}..{water_series['area_km2'].max():.2f} km^2" if len(water_series["dates"]) else "  -> 0 S2 scenes")
+
+        # Per-zone quantitative physics audit
+        site_ts_curves = {}
+        for feat in feats:
+            zid = feat["properties"]["id"]
+            role = feat["properties"].get("role", "")
+            if role == "water_ref":
+                continue
+            zm = masks[zid]
+            fin = zm & np.isfinite(orb_d["vel"])
+            z_qc = zm & qc_d
+            n_tot = int(fin.sum())
+            n_qc = int(z_qc.sum())
+            if n_tot < 5:
+                continue
+            use_m = z_qc if n_qc >= 10 else fin
+            ntri_zero_frac = float((orb_d["ntri"][fin] == 0).mean())
+            tcoh_med = float(np.nanmedian(orb_d["tcoh"][fin]))
+
+            # Zone median time series (local-background-referenced!)
+            z_ts = np.nanmedian(ts_rel[:, use_m], axis=1)
+            aud = audit_timeseries(orb_d["t_yr"], z_ts, bg_mm=None, n_boot=1000)
+
+            vel_med = float(np.nanmedian(vel_rel[use_m]))
+            vel_p05 = float(np.nanpercentile(vel_rel[use_m], 5))
+            acc_med = float(np.nanmedian(phys["accel_mmyr2"][use_m]))
+            p_acc_med = float(np.nanmedian(phys["p_accel"][use_m]))
+            seas_med = float(np.nanmedian(phys["seas_amp_mm"][use_m]))
+            vu_med = round(float(np.nanmedian(vu[use_m])), 2) if (vu is not None and np.isfinite(vu[use_m]).any()) else None
+            ve_med = round(float(np.nanmedian(ve[use_m])), 2) if (ve is not None and np.isfinite(ve[use_m]).any()) else None
+            opt_z_med = round(float(np.nanmedian(opt_z_map[use_m])), 2) if opt_z_map is not None else 0.0
+
+            hydro = {"r_hydro_raw": None, "r_hydro_detrended": None, "water_range_km2": None}
+            if water_series is not None and len(water_series["dates"]) >= 4:
+                hydro = compute_hydro_elastic_coupling(orb_d["dates"], z_ts, water_series["dates"], water_series["area_km2"])
+
+            attr = classify_physical_regime(
+                vel_mmyr=vel_med,
+                limit_2sigma_mmyr=float(dam_limit),
+                num_tri_zero_frac=ntri_zero_frac,
+                tcoh_med=tcoh_med,
+                opt_change_z=opt_z_med,
+                r_hydro_detrended=hydro["r_hydro_detrended"],
+                vel_up_mmyr=vu_med,
+                vel_ew_mmyr=ve_med,
+            )
+
+            row = {
+                "site_id": sid,
+                "zone_id": zid,
+                "role": role,
+                "n_px": n_tot,
+                "n_qc_px": n_qc,
+                "tcoh_med": round(tcoh_med, 3),
+                "ntri0_pct": round(ntri_zero_frac * 100.0, 1),
+                "vel_rel_mmyr": round(vel_med, 2),
+                "vel_p05_mmyr": round(vel_p05, 2),
+                "lodo_min": round(aud.lodo_min, 2),
+                "lodo_max": round(aud.lodo_max, 2),
+                "boot_ci95_lo": round(aud.boot_ci95_low, 2),
+                "boot_ci95_hi": round(aud.boot_ci95_high, 2),
+                "accel_mmyr2": round(acc_med, 2),
+                "p_accel": round(p_acc_med, 4),
+                "seas_amp_mm": round(seas_med, 2),
+                "vel_up_rel_mmyr": vu_med,
+                "vel_ew_rel_mmyr": ve_med,
+                "r_hydro_raw": hydro["r_hydro_raw"],
+                "r_hydro_detrended": hydro["r_hydro_detrended"],
+                "water_range_km2": hydro["water_range_km2"],
+                "opt_change_z": opt_z_med,
+                "urban_2sigma_mmyr": limits.get("urban_floor_2sigma"),
+                "dam_2sigma_mmyr": dam_limit,
+                "status": attr["status"],
+                "mechanism": attr["mechanism"],
+            }
+            zone_rows.append(row)
+            site_ts_curves[zid] = z_ts
+            print(f"  [{zid:22s}] QC={n_qc:4d}/{n_tot:4d} (nTri0={ntri_zero_frac*100:4.1f}%) | "
+                  f"v={vel_med:+6.2f} (p05={vel_p05:+6.2f}) | LODO=[{aud.lodo_min:+5.1f},{aud.lodo_max:+5.1f}] | "
+                  f"2D=({vu_med},{ve_med}) | r_hy={hydro['r_hydro_detrended']} | {attr['status']}")
+
+        # Exact-GeoJSON-polygon benchmark on Sardoba (Pure Physics vs Raw MintPy on BOTH DESC & ASC!)
+        if sid == "sardoba_breach_2020":
+            for orb_name in ["DESC", "ASC"]:
+                orb_o = orb_d if orb_name == "DESC" else load_mintpy_orbit(sdir, "ASC")
+                m_o, _ = rasterize_geojson(aoi_path, orb_o["attrs"], orb_o["vel"].shape)
+                qc_o = np.isfinite(orb_o["vel"]) & (orb_o["tcoh"] >= 0.70)
+                ref_o = (m_o["sardoba_urban_south"] | m_o["sardoba_urban_north"]) & qc_o
+                ts_o, _ = subtract_local_background(orb_o["ts_mm"], ref_o)
+                ph_o = fit_deseasonalized_physics_grid(ts_o, orb_o["t_yr"])
+                cu_cube, cu_fin = causal_cusum_subsidence(ts_o, drift_mm=1.2)
+
+                m_dam = m_o["sardoba_north_dam"] & qc_o
+                m_bg = (m_o["sardoba_ag_fields"] | m_o["sardoba_urban_south"] | m_o["sardoba_urban_north"]) & qc_o
+                y_true = np.concatenate([np.ones(m_dam.sum()), np.zeros(m_bg.sum())])
+                scores_dict = {
+                    "Raw MintPy -velocity": -orb_o["vel"],
+                    "De-seasonalized -vel (local ref)": -ph_o["vel_deseas"],
+                    "Physics Persistence (-v*R2)": ph_o["persistence_score"],
+                    "Causal CUSUM (zero look-ahead)": cu_fin,
+                }
+                if orb_name == "DESC" and vu is not None:
+                    scores_dict["2D Vertical -Up (ASC+DESC)"] = -vu
+
+                print(f"\n  === EXACT-POLYGON SARDOBA BENCHMARK [{orb_name}] (dam={m_dam.sum()} px vs bg={m_bg.sum()} px) ===")
+                sardoba_benchmark[orb_name] = {}
+                for sname, smap in scores_dict.items():
+                    vals = np.concatenate([smap[m_dam], smap[m_bg]])
+                    ok = np.isfinite(vals)
+                    auc = float(roc_auc_score(y_true[ok], vals[ok]))
+                    d_med = float(np.nanmedian(smap[m_dam]))
+                    b_med = float(np.nanmedian(smap[m_bg]))
+                    sardoba_benchmark[orb_name][sname] = {"auc": round(auc, 3), "dam_med": round(d_med, 2), "bg_med": round(b_med, 2)}
+                    print(f"    {sname:34s}: ROC-AUC={auc:.3f} | Dam med={d_med:+6.2f} vs BG med={b_med:+6.2f}")
+
+                if orb_name == "DESC":
+                    # Causal quarterly early-warning curve for CUSUM on exact polygon
+                    q_idx = np.linspace(max(4, len(orb_o["dates"]) // 5), len(orb_o["dates"]) - 1, 5).round().astype(int)
+                    causal_pts = []
+                    for qi in q_idx:
+                        causal_pts.append({
+                            "date": orb_o["dates"][qi],
+                            "dam_p90": float(np.nanpercentile(cu_cube[qi][m_dam], 90)),
+                            "bg_p90": float(np.nanpercentile(cu_cube[qi][m_bg], 90)),
+                            "auc": float(roc_auc_score(y_true, np.concatenate([cu_cube[qi][m_dam], cu_cube[qi][m_bg]]))),
+                        })
+                    plot_cache["sardoba_causal"] = causal_pts
+
+        plot_cache[sid] = {
+            "dates": orb_d["dates"],
+            "t_yr": orb_d["t_yr"],
+            "curves": site_ts_curves,
+            "water": water_series,
+            "vel_rel": vel_rel,
+            "vu": vu,
+            "ve": ve,
+        }
+
+    # Save CSV + JSON tables
+    df = pd.DataFrame(zone_rows)
+    df.to_csv(out_dir / "physics_audit_4sites.csv", index=False)
+    (out_dir / "physics_audit_4sites.json").write_text(json.dumps(zone_rows, indent=2, ensure_ascii=False))
+    (out_dir / "sardoba_exact_polygon_benchmark.json").write_text(json.dumps(sardoba_benchmark, indent=2, ensure_ascii=False))
+
+    # Build 300-DPI 4-panel summary figure
+    fig, axes = plt.subplots(2, 2, figsize=(13, 9), dpi=300)
+
+    # Panel A: Sardoba exact-polygon displacement + Sentinel-2 water area + Causal CUSUM
+    ax = axes[0, 0]
+    if "sardoba_breach_2020" in plot_cache:
+        pc = plot_cache["sardoba_breach_2020"]
+        t = pc["t_yr"]
+        if "sardoba_north_dam" in pc["curves"]:
+            ax.plot(t, pc["curves"]["sardoba_north_dam"], "-o", ms=3, color="#dc2626", lw=2, label="North Dam (breach wall)")
+        if "sardoba_ag_fields" in pc["curves"]:
+            ax.plot(t, pc["curves"]["sardoba_ag_fields"], "--", color="#64748b", lw=1.4, label="Irrigated Fields")
+        if "sardoba_urban_south" in pc["curves"]:
+            ax.plot(t, pc["curves"]["sardoba_urban_south"], ":", color="#16a34a", lw=1.4, label="Urban Control")
+        ax.axvline(t[-1], color="black", ls="--", lw=1.2, label="Breach (2020-05-01)")
+        if pc["water"] is not None and len(pc["water"]["dates"]) >= 4:
+            ax2 = ax.twinx()
+            tw = dates_to_decimal_years([pc["dates"][0]] + list(pc["water"]["dates"]))[1:]
+            ax2.plot(tw, pc["water"]["area_km2"], "-s", ms=3, color="#0284c7", alpha=0.65, lw=1.3, label="S2 Water Area (km²)")
+            ax2.set_ylabel("Reservoir Area (km²)", color="#0284c7", fontsize=9)
+        ax.set_title("A. Sardoba Pre-Breach (Exact GeoJSON + S2 Water)", fontsize=10, fontweight="bold")
+        ax.set_ylabel("Local-Ref LOS Disp (mm)"); ax.set_xlabel("Years since 2018-11")
+        ax.grid(alpha=0.25); ax.legend(loc="lower left", fontsize=7.5)
+
+    # Panel B: Shardara hydro-elastic coupling
+    ax = axes[0, 1]
+    if "shardara_dam" in plot_cache:
+        pc = plot_cache["shardara_dam"]
+        t = pc["t_yr"]
+        if "shardara_main_dam" in pc["curves"]:
+            ax.plot(t, pc["curves"]["shardara_main_dam"], "-o", ms=3, color="#0f766e", lw=2, label="Shardara Main Dam (5.3 km)")
+        if "shardara_urban_ctrl" in pc["curves"]:
+            ax.plot(t, pc["curves"]["shardara_urban_ctrl"], ":", color="#16a34a", lw=1.4, label="Urban Control")
+        if "shardara_ag_west" in pc["curves"]:
+            ax.plot(t, pc["curves"]["shardara_ag_west"], "--", color="#64748b", lw=1.3, label="Irrigated Fields")
+        if pc["water"] is not None and len(pc["water"]["dates"]) >= 4:
+            ax2 = ax.twinx()
+            tw = dates_to_decimal_years([pc["dates"][0]] + list(pc["water"]["dates"]))[1:]
+            ax2.plot(tw, pc["water"]["area_km2"], "-s", ms=3, color="#0284c7", alpha=0.7, lw=1.4)
+            ax2.set_ylabel("S2 Water Area (km²)", color="#0284c7", fontsize=9)
+        ax.set_title("B. Shardara Mega-Dam (Hydro-Elastic Coupling)", fontsize=10, fontweight="bold")
+        ax.set_ylabel("Local-Ref LOS Disp (mm)"); ax.set_xlabel("Years since 2025-04")
+        ax.grid(alpha=0.25); ax.legend(loc="lower left", fontsize=7.5)
+
+    # Panel C: Aktogay Mine (TSF Dam vs Open Pit vs Controls)
+    ax = axes[1, 0]
+    if "aktogay_mine" in plot_cache:
+        pc = plot_cache["aktogay_mine"]
+        t = pc["t_yr"]
+        for zid, col, lbl in [
+            ("aktogay_tsf_dam", "#dc2626", "TSF Containment Dam"),
+            ("aktogay_open_pit", "#f97316", "Open Pit Benches"),
+            ("aktogay_plant_ctrl", "#16a34a", "Plant Hard Control"),
+            ("aktogay_natural_ctrl", "#64748b", "Natural Steppe Control"),
+        ]:
+            if zid in pc["curves"]:
+                ax.plot(t, pc["curves"][zid], "-o" if "dam" in zid else "--", ms=3, color=col, lw=1.8 if "dam" in zid else 1.3, label=lbl)
+        ax.set_title("C. Aktogay Mine & TSF (Semi-Arid 2D Benchmark)", fontsize=10, fontweight="bold")
+        ax.set_ylabel("Local-Ref LOS Disp (mm)"); ax.set_xlabel("Years since start")
+        ax.grid(alpha=0.25); ax.legend(loc="lower left", fontsize=7.5)
+
+    # Panel D: Kostanay SSGPO + Karatomar hydro-elastic
+    ax = axes[1, 1]
+    if "kostanay_ssgpo_karatomar" in plot_cache:
+        pc = plot_cache["kostanay_ssgpo_karatomar"]
+        t = pc["t_yr"]
+        for zid, col, lbl in [
+            ("ssgpo_crest", "#dc2626", "SSGPO Crest"),
+            ("ssgpo_slope", "#f97316", "SSGPO Dry Slope"),
+            ("karatomarskoe_dam", "#0f766e", "Karatomar Dam"),
+            ("ctrl_rudny_urban", "#16a34a", "Rudny Urban Control"),
+        ]:
+            if zid in pc["curves"]:
+                ax.plot(t, pc["curves"][zid], "-o" if zid in ("ssgpo_crest", "karatomarskoe_dam") else "--", ms=3, color=col, lw=1.7, label=lbl)
+        if pc["water"] is not None and len(pc["water"]["dates"]) >= 4:
+            ax2 = ax.twinx()
+            tw = dates_to_decimal_years([pc["dates"][0]] + list(pc["water"]["dates"]))[1:]
+            ax2.plot(tw, pc["water"]["area_km2"], "-s", ms=3, color="#0284c7", alpha=0.65, lw=1.3)
+            ax2.set_ylabel("Karatomar Water Area (km²)", color="#0284c7", fontsize=9)
+        ax.set_title("D. Kostanay SSGPO + Karatomar (Harsh Winter 1D)", fontsize=10, fontweight="bold")
+        ax.set_ylabel("Local-Ref LOS Disp (mm)"); ax.set_xlabel("Years since 2025-04")
+        ax.grid(alpha=0.25); ax.legend(loc="lower left", fontsize=7.5)
+
+    plt.tight_layout()
+    plt.savefig(out_dir / "fig_4site_physics_summary.png", dpi=300)
+    plt.close()
+
+    # Interactive Leaflet portal (Esri Satellite + CartoDB Light, zero OSM 403!)
+    build_leaflet_portal(out_dir / "kz_geohazard_portal.html", cfg_all, zone_rows, geojson_by_site)
+    print(f"\nALL DONE! Outputs saved to {out_dir}:")
+    for f in sorted(out_dir.iterdir()):
+        print(f"  - {f.name} ({f.stat().st_size/1024:.1f} KB)")
+
+
+if __name__ == "__main__":
+    main()
