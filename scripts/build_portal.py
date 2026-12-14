@@ -105,7 +105,7 @@ def build_portal() -> Path:
     for sc in SITE_CONFIG:
         gj = json.loads((REPO_ROOT / sc["aoi"]).read_text())
         prim = by_key.get((sc["site_id"], sc["primary_zone"]), {})
-        val = prim.get("vel_up_mmyr") if (sc["use_2d_headline"] and prim.get("vel_up_mmyr") is not None) else prim.get("vel_rel_mmyr")
+        val = prim.get("vel_up_rel_mmyr") if (sc["use_2d_headline"] and prim.get("vel_up_rel_mmyr") is not None) else prim.get("vel_rel_mmyr")
         ov = overlays.get(sc["site_id"])
 
         sites_payload[sc["key"]] = {
@@ -131,10 +131,10 @@ def build_portal() -> Path:
                     "zone_name": ZONE_NAMES.get(zid, zid),
                     "is_dam": is_dam,
                     "n_px": row.get("n_qc_px", 0),
-                    "pct_ntri0": row.get("pct_ntri0"),
+                    "pct_ntri0": row.get("ntri0_pct"),
                     "vel_rel": row.get("vel_rel_mmyr"),
-                    "vel_up": row.get("vel_up_mmyr"),
-                    "vel_ew": row.get("vel_ew_mmyr"),
+                    "vel_up": row.get("vel_up_rel_mmyr"),
+                    "vel_ew": row.get("vel_ew_rel_mmyr"),
                     "limit_2s": row.get("dam_2sigma_mmyr"),
                     "opt_z": row.get("opt_change_z"),
                 },
