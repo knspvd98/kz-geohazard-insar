@@ -54,6 +54,63 @@
       "bg_area_km2": 21.2,
       "dam_med": 0.04,
       "bg_med": 0.0
+    }
+  },
+  "DESC_COMMON_MASK": {
+    "Raw MintPy -velocity": {
+      "roc_auc": 0.889,
+      "pr_auc": 0.318,
+      "recall_at_1pct_far": 14.6,
+      "recall_at_5pct_far": 59.7,
+      "far_pct_at_50pct_recall": 3.01,
+      "fa_area_km2_at_50rec": 0.46,
+      "bg_area_km2": 15.42,
+      "dam_med": 18.45,
+      "bg_med": 3.06
+    },
+    "De-seasonalized -vel (local ref)": {
+      "roc_auc": 0.887,
+      "pr_auc": 0.311,
+      "recall_at_1pct_far": 14.1,
+      "recall_at_5pct_far": 59.0,
+      "far_pct_at_50pct_recall": 3.18,
+      "fa_area_km2_at_50rec": 0.49,
+      "bg_area_km2": 15.42,
+      "dam_med": 18.34,
+      "bg_med": 3.02
+    },
+    "Physics Persistence (-v*R2)": {
+      "roc_auc": 0.888,
+      "pr_auc": 0.319,
+      "recall_at_1pct_far": 15.5,
+      "recall_at_5pct_far": 59.2,
+      "far_pct_at_50pct_recall": 3.0,
+      "fa_area_km2_at_50rec": 0.46,
+      "bg_area_km2": 15.42,
+      "dam_med": 17.45,
+      "bg_med": 1.59
+    },
+    "Causal CUSUM (zero look-ahead)": {
+      "roc_auc": 0.86,
+      "pr_auc": 0.273,
+      "recall_at_1pct_far": 11.4,
+      "recall_at_5pct_far": 55.4,
+      "far_pct_at_50pct_recall": 4.06,
+      "fa_area_km2_at_50rec": 0.63,
+      "bg_area_km2": 15.42,
+      "dam_med": 15.05,
+      "bg_med": 3.0
+    },
+    "Fukuzono 1/v Acceleration": {
+      "roc_auc": 0.561,
+      "pr_auc": 0.065,
+      "recall_at_1pct_far": 1.8,
+      "recall_at_5pct_far": 4.8,
+      "far_pct_at_50pct_recall": 16.73,
+      "fa_area_km2_at_50rec": 2.58,
+      "bg_area_km2": 15.42,
+      "dam_med": 0.05,
+      "bg_med": 0.0
     },
     "2D Vertical -Up (ASC+DESC)": {
       "roc_auc": 0.864,

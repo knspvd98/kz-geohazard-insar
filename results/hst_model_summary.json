@@ -13,6 +13,34 @@
     "r2_time_only": 0.94,
     "r2_hydro_only": 0.01,
     "hst_vel_time_mmyr": -19.28,
+    "fixed_lag_0d": {
+      "lag_days": 0,
+      "r2_total": 0.967,
+      "delta_r2_time": 0.895,
+      "delta_r2_hydro": 0.009,
+      "delta_r2_thermal_seas": 0.018,
+      "vel_time_mmyr": -19.28
+    },
+    "fixed_lag_12d": {
+      "lag_days": 12,
+      "r2_total": 0.961,
+      "delta_r2_time": 0.855,
+      "delta_r2_hydro": 0.004,
+      "delta_r2_thermal_seas": 0.013,
+      "vel_time_mmyr": -19.14
+    },
+    "block_boot_ci95_dr2_time_lag0": [
+      0.072,
+      0.925
+    ],
+    "block_boot_ci95_dr2_hydro_lag0": [
+      0.0,
+      0.023
+    ],
+    "block_boot_ci95_vel_time_lag0": [
+      -21.43,
+      -16.96
+    ],
     "is_placebo_control": false
   },
   "sardoba_breach_2020:sardoba_west_dam": {
@@ -29,6 +57,34 @@
     "r2_time_only": 0.787,
     "r2_hydro_only": 0.18,
     "hst_vel_time_mmyr": -7.62,
+    "fixed_lag_0d": {
+      "lag_days": 0,
+      "r2_total": 0.835,
+      "delta_r2_time": 0.723,
+      "delta_r2_hydro": 0.009,
+      "delta_r2_thermal_seas": 0.042,
+      "vel_time_mmyr": -8.42
+    },
+    "fixed_lag_12d": {
+      "lag_days": 12,
+      "r2_total": 0.832,
+      "delta_r2_time": 0.649,
+      "delta_r2_hydro": 0.005,
+      "delta_r2_thermal_seas": 0.043,
+      "vel_time_mmyr": -8.11
+    },
+    "block_boot_ci95_dr2_time_lag0": [
+      0.022,
+      0.825
+    ],
+    "block_boot_ci95_dr2_hydro_lag0": [
+      0.001,
+      0.096
+    ],
+    "block_boot_ci95_vel_time_lag0": [
+      -13.14,
+      -4.5
+    ],
     "is_placebo_control": false
   },
   "sardoba_breach_2020:sardoba_dry_ctrl_west": {
@@ -45,6 +101,34 @@
     "r2_time_only": 0.016,
     "r2_hydro_only": 0.099,
     "hst_vel_time_mmyr": -0.08,
+    "fixed_lag_0d": {
+      "lag_days": 0,
+      "r2_total": 0.296,
+      "delta_r2_time": 0.012,
+      "delta_r2_hydro": 0.007,
+      "delta_r2_thermal_seas": 0.072,
+      "vel_time_mmyr": -0.44
+    },
+    "fixed_lag_12d": {
+      "lag_days": 12,
+      "r2_total": 0.303,
+      "delta_r2_time": 0.006,
+      "delta_r2_hydro": 0.013,
+      "delta_r2_thermal_seas": 0.101,
+      "vel_time_mmyr": -0.32
+    },
+    "block_boot_ci95_dr2_time_lag0": [
+      0.0,
+      0.158
+    ],
+    "block_boot_ci95_dr2_hydro_lag0": [
+      0.003,
+      0.148
+    ],
+    "block_boot_ci95_vel_time_lag0": [
+      -2.58,
+      2.39
+    ],
     "is_placebo_control": true
   },
   "shardara_dam:shardara_main_dam": {
@@ -61,6 +145,34 @@
     "r2_time_only": 0.008,
     "r2_hydro_only": 0.597,
     "hst_vel_time_mmyr": 1.26,
+    "fixed_lag_0d": {
+      "lag_days": 0,
+      "r2_total": 0.334,
+      "delta_r2_time": 0.0,
+      "delta_r2_hydro": 0.079,
+      "delta_r2_thermal_seas": 0.04,
+      "vel_time_mmyr": -0.51
+    },
+    "fixed_lag_12d": {
+      "lag_days": 12,
+      "r2_total": 0.617,
+      "delta_r2_time": 0.002,
+      "delta_r2_hydro": 0.362,
+      "delta_r2_thermal_seas": 0.012,
+      "vel_time_mmyr": 1.26
+    },
+    "block_boot_ci95_dr2_time_lag0": [
+      0.0,
+      0.216
+    ],
+    "block_boot_ci95_dr2_hydro_lag0": [
+      0.004,
+      0.355
+    ],
+    "block_boot_ci95_vel_time_lag0": [
+      -138.47,
+      38.35
+    ],
     "is_placebo_control": false
   },
   "shardara_dam:shardara_natural_ctrl": {
@@ -77,6 +189,34 @@
     "r2_time_only": 0.007,
     "r2_hydro_only": 0.754,
     "hst_vel_time_mmyr": -2.77,
+    "fixed_lag_0d": {
+      "lag_days": 0,
+      "r2_total": 0.572,
+      "delta_r2_time": 0.016,
+      "delta_r2_hydro": 0.166,
+      "delta_r2_thermal_seas": 0.125,
+      "vel_time_mmyr": -4.66
+    },
+    "fixed_lag_12d": {
+      "lag_days": 12,
+      "r2_total": 0.784,
+      "delta_r2_time": 0.008,
+      "delta_r2_hydro": 0.378,
+      "delta_r2_thermal_seas": 0.029,
+      "vel_time_mmyr": -2.77
+    },
+    "block_boot_ci95_dr2_time_lag0": [
+      0.0,
+      0.124
+    ],
+    "block_boot_ci95_dr2_hydro_lag0": [
+      0.007,
+      0.278
+    ],
+    "block_boot_ci95_vel_time_lag0": [
+      -58.94,
+      60.94
+    ],
     "is_placebo_control": true
   },
   "kostanay_ssgpo_karatomar:karatomarskoe_dam": {
@@ -93,6 +233,34 @@
     "r2_time_only": 0.052,
     "r2_hydro_only": 0.395,
     "hst_vel_time_mmyr": 7.31,
+    "fixed_lag_0d": {
+      "lag_days": 0,
+      "r2_total": 0.412,
+      "delta_r2_time": 0.008,
+      "delta_r2_hydro": 0.111,
+      "delta_r2_thermal_seas": 0.069,
+      "vel_time_mmyr": 7.69
+    },
+    "fixed_lag_12d": {
+      "lag_days": 12,
+      "r2_total": 0.352,
+      "delta_r2_time": 0.007,
+      "delta_r2_hydro": 0.051,
+      "delta_r2_thermal_seas": 0.005,
+      "vel_time_mmyr": -8.19
+    },
+    "block_boot_ci95_dr2_time_lag0": [
+      0.0,
+      0.446
+    ],
+    "block_boot_ci95_dr2_hydro_lag0": [
+      0.026,
+      0.68
+    ],
+    "block_boot_ci95_vel_time_lag0": [
+      -576.65,
+      523.99
+    ],
     "is_placebo_control": false
   },
   "kostanay_ssgpo_karatomar:ctrl_stable_north": {
@@ -109,6 +277,34 @@
     "r2_time_only": 0.015,
     "r2_hydro_only": 0.364,
     "hst_vel_time_mmyr": -42.76,
+    "fixed_lag_0d": {
+      "lag_days": 0,
+      "r2_total": 0.68,
+      "delta_r2_time": 0.05,
+      "delta_r2_hydro": 0.054,
+      "delta_r2_thermal_seas": 0.16,
+      "vel_time_mmyr": -27.43
+    },
+    "fixed_lag_12d": {
+      "lag_days": 12,
+      "r2_total": 0.716,
+      "delta_r2_time": 0.276,
+      "delta_r2_hydro": 0.089,
+      "delta_r2_thermal_seas": 0.399,
+      "vel_time_mmyr": -73.57
+    },
+    "block_boot_ci95_dr2_time_lag0": [
+      0.0,
+      0.408
+    ],
+    "block_boot_ci95_dr2_hydro_lag0": [
+      0.021,
+      0.552
+    ],
+    "block_boot_ci95_vel_time_lag0": [
+      -616.18,
+      641.31
+    ],
     "is_placebo_control": true
   }
 }
