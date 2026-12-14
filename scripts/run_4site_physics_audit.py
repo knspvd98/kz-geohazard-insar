@@ -108,19 +108,44 @@ def load_2d_velocity(site_dir: Path, target_shape: Tuple[int, int]) -> Tuple[Opt
     return vu, ve
 
 
+def _resolve_utm_epsg(attrs: dict, feats: List[dict]) -> Optional[int]:
+    """Return projected EPSG code (e.g. 32642) for meter grids, or None for geographic degree grids.
+    Guards against MintPy/GDAL unit codes like EPSG:9122 (degree) written into the EPSG attribute."""
+    dx = abs(float(attrs["X_STEP"]))
+    if dx < 0.1:
+        return None  # already EPSG:4326 degrees
+    raw_epsg = attrs.get("EPSG")
+    if raw_epsg is not None:
+        try:
+            code = int(str(raw_epsg).replace("EPSG:", "").strip())
+            if 32601 <= code <= 32760:
+                return code
+        except ValueError:
+            pass
+    utm_zone = str(attrs.get("UTM_ZONE", "")).strip().upper()
+    if len(utm_zone) >= 2 and utm_zone[:-1].isdigit():
+        z = int(utm_zone[:-1])
+        return (32600 if utm_zone.endswith("N") else 32700) + z
+    # Fallback: derive WGS84 UTM zone directly from first feature centroid
+    c = shp_shape(feats[0]["geometry"]).centroid
+    z = int((c.x + 180.0) // 6.0) + 1
+    return (32600 if c.y >= 0 else 32700) + z
+
+
 def rasterize_geojson(geojson_path: Path, attrs: dict, shape: Tuple[int, int]) -> Tuple[Dict[str, np.ndarray], List[dict]]:
     H, W = shape
-    epsg = int(attrs.get("EPSG", 32642))
     x0, dx = float(attrs["X_FIRST"]), float(attrs["X_STEP"])
     y0, dy = float(attrs["Y_FIRST"]), float(attrs["Y_STEP"])
     tf = rasterio.transform.from_origin(x0, y0, abs(dx), abs(dy))
-    tr = pyproj.Transformer.from_crs("EPSG:4326", f"EPSG:{epsg}", always_xy=True).transform
     with open(geojson_path) as f:
         feats = json.load(f)["features"]
+    epsg = _resolve_utm_epsg(attrs, feats)
+    tr = pyproj.Transformer.from_crs("EPSG:4326", f"EPSG:{epsg}", always_xy=True).transform if epsg is not None else None
     masks = {}
     for feat in feats:
         zid = feat["properties"]["id"]
-        geom_proj = shp_transform(tr, shp_shape(feat["geometry"]))
+        geom = shp_shape(feat["geometry"])
+        geom_proj = shp_transform(tr, geom) if tr is not None else geom
         masks[zid] = rasterize(
             [(geom_proj, 1)], out_shape=(H, W), transform=tf, fill=0, all_touched=False
         ).astype(bool)
