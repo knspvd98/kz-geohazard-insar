@@ -4,6 +4,7 @@ and 2D (Up-Down + East-West) decomposition."""
 
 from __future__ import annotations
 
+import os
 import subprocess
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -235,6 +236,14 @@ def run_mintpy_with_opera_fallback(
     """Run MintPy 1.6.4 with native `opera` tropospheric delay; automatically fall back to
     `height_correlation` if OPERA products are unavailable for a given date range or ASF fails."""
     mintpy_dir.mkdir(parents=True, exist_ok=True)
+    run_env = {**os.environ, "MPLBACKEND": "Agg", "GTIFF_SRS_SOURCE": "EPSG"}
+    env_proj = smallbaseline_bin.parent.parent / "share" / "proj"
+    if (env_proj / "proj.db").exists():
+        run_env["PROJ_DATA"] = run_env["PROJ_LIB"] = str(env_proj)
+    elif run_env.get("PROJ_DATA") and not Path(run_env["PROJ_DATA"]).exists():
+        run_env.pop("PROJ_DATA", None)
+        run_env.pop("PROJ_LIB", None)
+
     cfg_path = write_mintpy_cfg(
         mintpy_dir / "smallbaselineApp.cfg",
         ifgs_dir=ifgs_dir,
@@ -246,6 +255,7 @@ def run_mintpy_with_opera_fallback(
     res = subprocess.run(
         [str(smallbaseline_bin), str(cfg_path)],
         cwd=str(mintpy_dir),
+        env=run_env,
         stdin=subprocess.DEVNULL,
         capture_output=True,
         text=True,
@@ -253,9 +263,10 @@ def run_mintpy_with_opera_fallback(
     if res.returncode == 0:
         return "opera"
 
+    err_tail = "\n".join((res.stderr or res.stdout or "").strip().splitlines()[-6:])
     print(
         f"[WARN] MintPy with `opera` tropo failed (rc={res.returncode}); "
-        "falling back cleanly to `height_correlation`..."
+        f"falling back cleanly to `height_correlation`...\n{err_tail}"
     )
     cfg_path = write_mintpy_cfg(
         mintpy_dir / "smallbaselineApp.cfg",
@@ -268,6 +279,7 @@ def run_mintpy_with_opera_fallback(
     subprocess.run(
         [str(smallbaseline_bin), str(cfg_path)],
         cwd=str(mintpy_dir),
+        env=run_env,
         stdin=subprocess.DEVNULL,
         check=True,
     )
