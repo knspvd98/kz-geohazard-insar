@@ -274,6 +274,8 @@ def fit_hst_model(
         "hst_ok": True,
         "n_epochs": int(len(ti)),
         "n_s2_scenes": int(len(water_dates)),
+        "disp_rms_mm": round(float(np.std(y)), 2),
+        "disp_ptp_mm": round(float(np.ptp(y)), 2),
         "opt_lag_days": best_lag,
         "r2_hst_total": round(best_r2, 3),
         "delta_r2_time": round(max(0.0, best_r2 - r2_no_time), 3),

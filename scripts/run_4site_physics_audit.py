@@ -28,6 +28,8 @@ import numpy as np
 import pandas as pd
 import pyproj
 import rasterio
+import rasterio.warp
+import rasterio.windows
 from rasterio.features import rasterize
 from scipy.ndimage import zoom
 from shapely.geometry import shape as shp_shape
@@ -332,6 +334,14 @@ def main():
     hst_summary: Dict[str, dict] = {}
     crest_profiles: Dict[str, dict] = {}
     crest_summary: Dict[str, dict] = {}
+    qc_sensitivity: Dict[str, dict] = {}
+    shardara_tropo_ablation: Dict[str, dict] = {}
+    # Reservoir-specific HST eligibility (exclude tailings dams 15km away from Karatomar reservoir!)
+    hst_allowed_zones = {
+        "sardoba_breach_2020": ("sardoba_north_dam", "sardoba_west_dam", "sardoba_dry_ctrl_west"),
+        "shardara_dam": ("shardara_main_dam", "shardara_natural_ctrl"),
+        "kostanay_ssgpo_karatomar": ("karatomarskoe_dam", "ctrl_stable_north"),
+    }
 
     for sid in active_sites:
         sdir = find_site_dir(sid, roots)
@@ -482,14 +492,36 @@ def main():
                   f"v={vel_med:+6.2f} (p05={vel_p05:+6.2f}) | LODO=[{aud.lodo_min:+5.1f},{aud.lodo_max:+5.1f}] | "
                   f"2D=({vu_med},{ve_med}) | r_hy={hydro['r_hydro_detrended']} | {attr['status']}")
 
-            # Run full geotechnical HST model (Hydrostatic-Season-Time with lag tau + ERA5 Temp) on main dams!
-            if role in ("dam_crest", "dam_ref") and water_series is not None and len(water_series["dates"]) >= 5:
+            # Run full geotechnical HST model ONLY on true reservoir dams + placebo natural controls (NOT SSGPO 15km away!)
+            if zid in hst_allowed_zones.get(sid, ()) and water_series is not None and len(water_series["dates"]) >= 5:
                 hst = fit_hst_model(orb_d["dates"], z_ts, water_series["dates"], water_series["area_km2"], temp_dates, temp_c)
                 if hst.get("hst_ok"):
+                    hst["is_placebo_control"] = role in ("natural_control", "stable_ctrl", "urban_control")
                     hst_summary[f"{sid}:{zid}"] = hst
-                    print(f"    -> HST [{zid}] R2={hst['r2_hst_total']:.3f} (opt lag={hst['opt_lag_days']}d) | "
+                    tag = "PLACEBO" if hst["is_placebo_control"] else "DAM"
+                    print(f"    -> HST-{tag} [{zid}] RMS={hst['disp_rms_mm']:.2f}mm | R2={hst['r2_hst_total']:.3f} (lag={hst['opt_lag_days']}d) | "
                           f"dR2_Time={hst['delta_r2_time']:.3f} | dR2_Hydro={hst['delta_r2_hydro']:.3f} | "
-                          f"dR2_Therm/Seas={hst['delta_r2_thermal_seas']:.3f} | v_T={hst['hst_vel_time_mmyr']:+.2f} mm/yr")
+                          f"dR2_Therm={hst['delta_r2_thermal_seas']:.3f} | v_T={hst['hst_vel_time_mmyr']:+.2f} mm/yr")
+
+            # QC strictness sensitivity check on primary deforming dams (Sardoba North Dam & Aktogay TSF Dam)
+            if zid in ("sardoba_north_dam", "aktogay_tsf_dam"):
+                tiers = {}
+                for tname, tm in [
+                    ("strict_nTri0_tCoh85", zm & np.isfinite(vel_rel) & (orb_d["ntri"] == 0) & (orb_d["tcoh"] >= 0.85)),
+                    ("standard_nTri0_tCoh75", zm & np.isfinite(vel_rel) & (orb_d["ntri"] == 0) & (orb_d["tcoh"] >= 0.75)),
+                    ("relaxed_all_tCoh70", zm & np.isfinite(vel_rel) & (orb_d["tcoh"] >= 0.70)),
+                ]:
+                    if tm.sum() >= 5:
+                        tiers[tname] = {
+                            "n_px": int(tm.sum()),
+                            "vel_los_med": round(float(np.nanmedian(vel_rel[tm])), 2),
+                            "vel_los_p05": round(float(np.nanpercentile(vel_rel[tm], 5)), 2),
+                            "vel_up_med": round(float(np.nanmedian(vu[tm])), 2) if (vu is not None and np.isfinite(vu[tm]).any()) else None,
+                        }
+                qc_sensitivity[f"{sid}:{zid}"] = tiers
+                print(f"    -> QC SENSITIVITY [{zid}]: " + " | ".join(
+                    f"{k}: n={v['n_px']}, v={v['vel_los_med']:+.2f} (Up={v['vel_up_med']})" for k, v in tiers.items()
+                ))
 
         # Along-crest chainage profile (0 -> L km) + differential settlement gradient (dS/dL)
         if sid in CREST_CENTERLINES_WGS84:
@@ -515,17 +547,37 @@ def main():
                   f"peak-to-peak={prof['peak_to_peak_mmyr']:.2f} mm/yr | "
                   f"max |dV/dS|={prof['max_grad_mm_yr_100m']:.2f} mm/yr per 100m (p95={prof['p95_grad_mm_yr_100m']:.2f}, beta={prof['max_angular_distortion_beta']:.1e})")
 
-        # Shardara ASC vs DESC troposphere datum harmonization check
+        # Shardara ASC (height_correlation) vs DESC (OPERA TROPO) quantitative ablation
         if sid == "shardara_dam":
             orb_a = load_mintpy_orbit(sdir, "ASC")
             m_a, _ = rasterize_geojson(aoi_path, orb_a["attrs"], orb_a["vel"].shape)
             qc_a = np.isfinite(orb_a["vel"]) & (orb_a["tcoh"] >= 0.75) & (orb_a["ntri"] == 0)
-            va_raw_dam = float(np.nanmedian(orb_a["vel"][m_a["shardara_main_dam"] & qc_a]))
-            va_raw_urb = float(np.nanmedian(orb_a["vel"][m_a["shardara_urban_ctrl"] & qc_a]))
-            vd_raw_dam = float(np.nanmedian(orb_d["vel"][masks["shardara_main_dam"] & qc_d]))
-            vd_raw_urb = float(np.nanmedian(orb_d["vel"][masks["shardara_urban_ctrl"] & qc_d]))
-            print(f"  [SHARDARA TROPO CHECK] ASC ({orb_a['ts_name']}): dam_raw={va_raw_dam:+.2f}, urb_raw={va_raw_urb:+.2f} => local_rel={va_raw_dam - va_raw_urb:+.2f} mm/yr")
-            print(f"                         DESC({orb_d['ts_name']}): dam_raw={vd_raw_dam:+.2f}, urb_raw={vd_raw_urb:+.2f} => local_rel={vd_raw_dam - vd_raw_urb:+.2f} mm/yr")
+            va_dam = orb_a["vel"][m_a["shardara_main_dam"] & qc_a]
+            va_urb = orb_a["vel"][m_a["shardara_urban_ctrl"] & qc_a]
+            vd_dam = orb_d["vel"][masks["shardara_main_dam"] & qc_d]
+            vd_urb = orb_d["vel"][masks["shardara_urban_ctrl"] & qc_d]
+            ts_a_rel = np.nanmedian(orb_a["ts_mm"][:, m_a["shardara_main_dam"] & qc_a], axis=1) - np.nanmedian(orb_a["ts_mm"][:, m_a["shardara_urban_ctrl"] & qc_a], axis=1)
+            ts_d_rel = np.nanmedian(orb_d["ts_mm"][:, masks["shardara_main_dam"] & qc_d], axis=1) - np.nanmedian(orb_d["ts_mm"][:, masks["shardara_urban_ctrl"] & qc_d], axis=1)
+            shardara_tropo_ablation = {
+                "ASC_height_corr": {
+                    "ts_file": orb_a["ts_name"],
+                    "dam_vel_med": round(float(np.nanmedian(va_dam)), 2),
+                    "urb_vel_med": round(float(np.nanmedian(va_urb)), 2),
+                    "dam_minus_urb": round(float(np.nanmedian(va_dam) - np.nanmedian(va_urb)), 2),
+                    "dam_spatial_std": round(float(np.nanstd(va_dam)), 2),
+                    "n_steps_gt4mm": int(np.sum(np.abs(np.diff(ts_a_rel)) > 4.0)),
+                },
+                "DESC_OPERA_tropo": {
+                    "ts_file": orb_d["ts_name"],
+                    "dam_vel_med": round(float(np.nanmedian(vd_dam)), 2),
+                    "urb_vel_med": round(float(np.nanmedian(vd_urb)), 2),
+                    "dam_minus_urb": round(float(np.nanmedian(vd_dam) - np.nanmedian(vd_urb)), 2),
+                    "dam_spatial_std": round(float(np.nanstd(vd_dam)), 2),
+                    "n_steps_gt4mm": int(np.sum(np.abs(np.diff(ts_d_rel)) > 4.0)),
+                },
+            }
+            print(f"  [SHARDARA OPERA vs HEIGHT_CORR] ASC (height_corr): rel={shardara_tropo_ablation['ASC_height_corr']['dam_minus_urb']:+.2f}, std={shardara_tropo_ablation['ASC_height_corr']['dam_spatial_std']:.2f}, steps>4mm={shardara_tropo_ablation['ASC_height_corr']['n_steps_gt4mm']}")
+            print(f"                                  DESC(OPERA TROPO): rel={shardara_tropo_ablation['DESC_OPERA_tropo']['dam_minus_urb']:+.2f}, std={shardara_tropo_ablation['DESC_OPERA_tropo']['dam_spatial_std']:.2f}, steps>4mm={shardara_tropo_ablation['DESC_OPERA_tropo']['n_steps_gt4mm']}")
 
         # Exact-GeoJSON-polygon imbalanced Q1 benchmark on Sardoba (ROC-AUC, PR-AUC, Recall@1%FAR, FAR/km2, Fukuzono 1/v!)
         if sid == "sardoba_breach_2020":
@@ -592,6 +644,10 @@ def main():
             "vel_rel": vel_rel,
             "vu": vu,
             "ve": ve,
+            "qc_d": qc_d,
+            "attrs": orb_d["attrs"],
+            "epsg": _resolve_utm_epsg(orb_d["attrs"], feats) or 32642,
+            "feats": feats,
         }
 
     # Save CSV + JSON tables
@@ -601,6 +657,107 @@ def main():
     (out_dir / "sardoba_exact_polygon_benchmark.json").write_text(json.dumps(sardoba_benchmark, indent=2, ensure_ascii=False))
     (out_dir / "hst_model_summary.json").write_text(json.dumps(hst_summary, indent=2, ensure_ascii=False))
     (out_dir / "crest_profiles_summary.json").write_text(json.dumps(crest_summary, indent=2, ensure_ascii=False))
+    (out_dir / "qc_sensitivity.json").write_text(json.dumps(qc_sensitivity, indent=2, ensure_ascii=False))
+    (out_dir / "shardara_tropo_ablation.json").write_text(json.dumps(shardara_tropo_ablation, indent=2, ensure_ascii=False))
+
+    # --- FIGURE 1 (300 DPI): 10m Sentinel-2 Optical Context + GeoJSON Polygons (incl. Sardoba POST-BREACH May 2020!) ---
+    s2_fig1_specs = [
+        ("sardoba_breach_2020", "A. Sardoba POST-BREACH (May 2020 S2 + Pre-Breach Polygons)", (68.34, 40.29, 68.48, 40.39), "2020-05-03", "2020-05-30"),
+        ("shardara_dam", "B. Shardara 5.3 km Mega-Dam (Summer 2026 S2)", (67.90, 41.22, 68.05, 41.295), "2026-07-01", "2026-09-15"),
+        ("aktogay_mine", "C. Aktogay Copper Pit & TSF (Summer 2026 S2)", (79.84, 46.88, 80.12, 47.055), "2026-07-01", "2026-09-15"),
+        ("kostanay_ssgpo_karatomar", "D. Kostanay SSGPO Tailings & Karatomar (Summer 2026 S2)", (63.01, 52.89, 63.37, 53.09), "2026-07-01", "2026-09-15"),
+    ]
+    role_colors = {
+        "dam_crest": "#ef4444", "dam_ref": "#06b6d4", "dam_slope": "#f97316", "dam_toe": "#fbbf24",
+        "beach_pond": "#a855f7", "open_pit": "#f97316", "urban_control": "#22c55e",
+        "natural_control": "#38bdf8", "stable_ctrl": "#38bdf8", "cropland_control": "#facc15",
+    }
+    env_s2 = dict(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR", GDAL_HTTP_MULTIRANGE="YES", GDAL_HTTP_MERGE_CONSECUTIVE_RANGES="YES", CPL_VSIL_CURL_CHUNK_SIZE="65536")
+    fig1, axes1 = plt.subplots(2, 2, figsize=(13.5, 10.5), dpi=300)
+    with rasterio.Env(**env_s2):
+        for ax, (sid, title, bbox, d0, d1) in zip(axes1.flat, s2_fig1_specs):
+            try:
+                its = search_s2_l2a(bbox, d0, d1, max_cloud=15.0)
+                if not its:
+                    its = search_s2_l2a(bbox, d0, "2020-06-30" if "2020" in d0 else d1, max_cloud=30.0)
+                it = its[0]
+                with rasterio.open(it["assets"]["visual"]["href"]) as src:
+                    b_src = rasterio.warp.transform_bounds("EPSG:4326", src.crs, *bbox)
+                    win = rasterio.windows.from_bounds(*b_src, transform=src.transform).round_offsets().round_lengths()
+                    rgb = np.moveaxis(src.read([1, 2, 3], window=win, out_shape=(3, 550, 550), resampling=rasterio.enums.Resampling.bilinear), 0, -1)
+                ax.imshow(rgb, extent=[bbox[0], bbox[2], bbox[1], bbox[3]], aspect="auto")
+                dt_lbl = it["properties"]["datetime"][:10]
+            except Exception as ex:
+                dt_lbl = f"S2 err: {ex}"
+            for feat in geojson_by_site.get(sid, []):
+                role = feat["properties"].get("role", "")
+                if role == "water_ref":
+                    continue
+                col = role_colors.get(role, "#ffffff")
+                g = shp_shape(feat["geometry"])
+                if g.geom_type == "Polygon":
+                    xs, ys = g.exterior.xy
+                    ax.plot(xs, ys, color=col, lw=1.8)
+            if sid in CREST_CENTERLINES_WGS84:
+                cl = CREST_CENTERLINES_WGS84[sid]["coords"]
+                ax.plot([p[0] for p in cl], [p[1] for p in cl], "--", color="#ffffff", lw=1.4, label="Chainage axis")
+            if sid == "sardoba_breach_2020":
+                ax.scatter([68.436], [40.3607], marker="*", s=160, color="#fde047", edgecolor="black", zorder=10, label="May 1, 2020 breach")
+                ax.legend(loc="lower left", fontsize=7.5)
+            ax.set_xlim(bbox[0], bbox[2]); ax.set_ylim(bbox[1], bbox[3])
+            ax.set_title(f"{title} [{dt_lbl}]", fontsize=9.2, fontweight="bold")
+            ax.set_xlabel("Lon (°E)", fontsize=8); ax.set_ylabel("Lat (°N)", fontsize=8)
+            ax.tick_params(labelsize=7.5)
+    plt.tight_layout()
+    plt.savefig(out_dir / "fig1_study_area_and_s2_context.png", dpi=300)
+    plt.close(fig1)
+
+    # --- FIGURE 2 (300 DPI): 2D Spatial Velocity Maps across ALL 4 Sites (with Scale Bar, North Arrow & Polygons!) ---
+    fig2, axes2 = plt.subplots(2, 2, figsize=(13.5, 10.5), dpi=300)
+    map_specs = [
+        ("sardoba_breach_2020", "A. Sardoba 2D Vertical Up-Down (mm/yr, 2018-11..2020-04)", True, (-25, 25)),
+        ("shardara_dam", "B. Shardara 2D Vertical Up-Down (mm/yr, 2025-04..2026-12)", True, (-15, 15)),
+        ("aktogay_mine", "C. Aktogay 2D Vertical Up-Down (mm/yr, 2025-05..2026-12)", True, (-30, 30)),
+        ("kostanay_ssgpo_karatomar", "D. Kostanay 1D DESC LOS Velocity (mm/yr, 2025-04..2026-12)", False, (-20, 20)),
+    ]
+    for ax, (sid, title, prefer_2d, (vmin, vmax)) in zip(axes2.flat, map_specs):
+        if sid not in plot_cache:
+            ax.set_visible(False)
+            continue
+        pc = plot_cache[sid]
+        arr = pc["vu"] if (prefer_2d and pc["vu"] is not None) else pc["vel_rel"]
+        att = pc["attrs"]
+        H_m, W_m = arr.shape
+        x0_m, dx_m = float(att["X_FIRST"]), float(att["X_STEP"])
+        y0_m, dy_m = float(att["Y_FIRST"]), float(att["Y_STEP"])
+        ext = [x0_m / 1000.0, (x0_m + W_m * dx_m) / 1000.0, (y0_m + H_m * dy_m) / 1000.0, y0_m / 1000.0]
+        im = ax.imshow(arr, cmap="RdBu", vmin=vmin, vmax=vmax, extent=ext, aspect="equal")
+        plt.colorbar(im, ax=ax, shrink=0.82, label="mm/yr")
+        tr_p = pyproj.Transformer.from_crs("EPSG:4326", f"EPSG:{pc['epsg']}", always_xy=True).transform
+        for feat in pc["feats"]:
+            role = feat["properties"].get("role", "")
+            if role == "water_ref":
+                continue
+            g_utm = shp_transform(tr_p, shp_shape(feat["geometry"]))
+            if g_utm.geom_type == "Polygon":
+                xs, ys = g_utm.exterior.xy
+                ax.plot(np.array(xs) / 1000.0, np.array(ys) / 1000.0, color="#0f172a" if "dam" in role else "#16a34a", lw=1.4)
+        if sid == "sardoba_breach_2020":
+            bx, by = tr_p(68.436, 40.3607)
+            ax.scatter([bx / 1000.0], [by / 1000.0], marker="*", s=160, color="#fde047", edgecolor="black", zorder=10, label="May 1, 2020 breach")
+            ax.legend(loc="lower left", fontsize=7.5)
+        # Scale bar (2 km) + North arrow
+        sx0 = ext[0] + 0.06 * (ext[1] - ext[0])
+        sy0 = ext[2] + 0.07 * (ext[3] - ext[2])
+        ax.plot([sx0, sx0 + 2.0], [sy0, sy0], color="black", lw=3)
+        ax.text(sx0 + 1.0, sy0 + 0.02 * (ext[3] - ext[2]), "2 km", ha="center", fontsize=8, fontweight="bold", bbox=dict(fc="white", alpha=0.7, ec="none", pad=1))
+        ax.text(ext[1] - 0.06 * (ext[1] - ext[0]), ext[3] - 0.08 * (ext[3] - ext[2]), "N\n↑", ha="center", va="center", fontsize=9, fontweight="bold", bbox=dict(fc="white", alpha=0.75, ec="none", pad=2))
+        ax.set_title(title, fontsize=9.2, fontweight="bold")
+        ax.set_xlabel("UTM Easting (km)", fontsize=8); ax.set_ylabel("UTM Northing (km)", fontsize=8)
+        ax.tick_params(labelsize=7.5)
+    plt.tight_layout()
+    plt.savefig(out_dir / "fig2_4site_2d_velocity_maps.png", dpi=300)
+    plt.close(fig2)
 
     # Build dedicated 300-DPI 4-panel Along-Crest Chainage & Differential Settlement Figure
     fig_c, axes_c = plt.subplots(2, 2, figsize=(13.5, 8.5), dpi=300)
