@@ -45,6 +45,7 @@ from matplotlib.path import Path as MplPath
 import numpy as np
 import pandas as pd
 import pyproj
+from scipy.ndimage import binary_erosion
 from scipy.optimize import curve_fit
 from shapely.geometry import LineString, Polygon
 from shapely.geometry.polygon import orient
@@ -374,13 +375,63 @@ def apply_hypsometric_lookup(df_water: pd.DataFrame, hypso: Dict[str, Any]) -> p
     return out
 
 
+def select_icesat2_water_segments(segments: pd.DataFrame) -> pd.DataFrame:
+    """Keep ATL06-SR centers on interior SCL water pixels near the overpass date."""
+    import rasterio
+    from rasterio.transform import rowcol
+    from rasterio.windows import Window
+
+    accepted = []
+    for date, points in segments.groupby("date", sort=True):
+        day = pd.Timestamp(date)
+        start = (day - pd.Timedelta(days=5)).date()
+        end = (day + pd.Timedelta(days=5)).date()
+        result = _http_json(PC_STAC_SEARCH, payload={
+            "collections": ["sentinel-2-l2a"],
+            "bbox": list(BBOX_RESERVOIR_WGS84),
+            "datetime": f"{start}T00:00:00Z/{end}T23:59:59Z",
+            "limit": 50,
+        })
+        candidates = []
+        for scene in result.get("features", []):
+            scene_date = scene["properties"]["datetime"][:10]
+            if (date < BREACH_DATE) != (scene_date < BREACH_DATE) or "SCL" not in scene.get("assets", {}):
+                continue
+            gap = abs((pd.Timestamp(scene_date) - day).days)
+            candidates.append((gap, scene["properties"].get("eo:cloud_cover", 100), scene["id"], scene_date, scene))
+
+        for _, _, scene_id, scene_date, scene in sorted(candidates, key=lambda item: item[:3]):
+            try:
+                href = _sign_pc_href(scene["assets"]["SCL"]["href"])
+                with rasterio.open(href) as src:
+                    transform = pyproj.Transformer.from_crs("EPSG:4326", src.crs, always_xy=True)
+                    x, y = transform.transform(points.geometry.x.to_numpy(), points.geometry.y.to_numpy())
+                    rows, cols = (np.asarray(indices) for indices in rowcol(src.transform, x, y))
+                    r0, c0 = int(rows.min()) - 1, int(cols.min()) - 1
+                    window = Window(c0, r0, int(cols.max()) - c0 + 2, int(rows.max()) - r0 + 2)
+                    scl = src.read(1, window=window, boundless=True, fill_value=0)
+            except (OSError, ValueError) as exc:
+                print(f"  [ICESat-2 water mask] {scene_id}: {type(exc).__name__}")
+                continue
+
+            water = binary_erosion(scl == 6, structure=np.ones((3, 3), dtype=bool))
+            over_water = water[rows - r0, cols - c0]
+            if over_water.sum() >= 5:
+                accepted.append(points.loc[over_water].assign(water_mask_date=scene_date, water_mask_scene=scene_id))
+                break
+
+    if not accepted:
+        return segments.iloc[:0]
+    return pd.concat(accepted)
+
+
 def fetch_icesat2_sliderule(
     poly_inner_utm: Polygon,
     start_iso: str = "2018-10-14",
     end_iso: str = "2020-12-31",
 ) -> Tuple[pd.DataFrame, Dict[str, Any]]:
     """Query SlideRule ATL06-SR elevations and report the outcome of each filter."""
-    empty = pd.DataFrame(columns=["date", "icesat2_h_m", "n_pts", "std_m"])
+    empty = pd.DataFrame(columns=["date", "icesat2_h_m", "n_pts", "std_m", "water_mask_date", "water_mask_scene"])
     diagnostics: Dict[str, Any] = {}
     try:
         from sliderule import icesat2  # type: ignore
@@ -395,7 +446,8 @@ def fetch_icesat2_sliderule(
             "poly": region,
             "t0": f"{start_iso}T00:00:00Z",
             "t1": f"{end_iso}T23:59:59Z",
-            "srt": getattr(icesat2, "SRT_INLAND_WATER", 4),
+            # Sardoba water returns in ATL03 RGT 760 have land confidence, so verify water via SCL below.
+            "srt": getattr(icesat2, "SRT_LAND", 0),
             "cnf": getattr(icesat2, "CNF_SURFACE_HIGH", 4),
             "len": 40.0,
             "res": 20.0,
@@ -417,14 +469,18 @@ def fetch_icesat2_sliderule(
         if gdf.empty:
             return empty, dict(diagnostics, status="no_segments_after_height_filter")
 
+        gdf = select_icesat2_water_segments(gdf)
+        diagnostics["n_segments_over_water"] = len(gdf)
+        if gdf.empty:
+            return empty, dict(diagnostics, status="no_optical_water_match")
+
         df_agg = (
-            gdf.groupby("date", as_index=False)
+            gdf.groupby(["date", "water_mask_date", "water_mask_scene"], as_index=False)
             .agg(icesat2_h_m=("h_mean", "median"), n_pts=("h_mean", "count"), std_m=("h_mean", "std"))
-            .query("n_pts >= 5")
             .sort_values("date")
             .reset_index(drop=True)
-        )
-        return df_agg, dict(diagnostics, status="insufficient_segments_per_day" if df_agg.empty else "ok")
+        )[empty.columns]
+        return df_agg, dict(diagnostics, status="ok")
     except Exception as exc:
         print(f"  [ICESat-2 SlideRule] {type(exc).__name__}: {exc}")
         return empty, dict(diagnostics, status="error", error_type=type(exc).__name__)
@@ -1010,7 +1066,7 @@ def plot_hydroload_and_hst(
         wd = pd.to_datetime(df_water["date"])
         ax.plot(wd, df_water["water_level_m"], "-o", ms=3.0, lw=1.4, color="#0369A1", label="L8+S2 NDWI + GLO-30 Hypsometry [m]")
         if not df_icesat.empty:
-            ax.scatter(pd.to_datetime(df_icesat["date"]), df_icesat["icesat2_h_m"], color="#DC2626", s=42, zorder=5, label="ICESat-2 ATL06-SR [m]")
+            ax.scatter(pd.to_datetime(df_icesat["date"]), df_icesat["icesat2_h_m"], color="#DC2626", s=42, zorder=5, label="ICESat-2 ATL06-SR (S2 water mask)")
         ax2 = ax.twinx()
         ax2.fill_between(wd, 0, df_water["volume_km3"], color="#7DD3FC", alpha=0.25)
         ax2.set_ylabel("Volume [km^3]", color="#0284C7", fontsize=9)
