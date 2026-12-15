@@ -126,8 +126,9 @@ def build_zarr_stack(
     resolution: tuple[float, float],
     work_dir: Path,
     zarr_dir: Path,
-    download_jobs: int = 4,
+    download_jobs: int = 8,
     transform_jobs: int | None = None,
+    transform_scheduler: str = "sequential",
     keep_raw: bool = False,
 ) -> None:
     """Download and geocode one burst ID at a time into a single Zarr v3 store."""
@@ -145,12 +146,23 @@ def build_zarr_stack(
     dem_dir = work_dir / "dem"
     dem_dir.mkdir(parents=True, exist_ok=True)
     dem_path = str(dem_dir / "dem.vrt")
-
-    if zarr_dir.exists():
-        shutil.rmtree(zarr_dir)
     zarr_dir.parent.mkdir(parents=True, exist_ok=True)
 
     for idx, (bid, file_ids) in enumerate(burst_files.items()):
+        burst_zarr_dir = zarr_dir / bid
+        if (burst_zarr_dir / "zarr.json").exists():
+            try:
+                existing_dates = len(xr.open_zarr(str(burst_zarr_dir)).coords["date"])
+            except Exception:
+                existing_dates = 0
+            if existing_dates >= max(1, len(file_ids) - 10):
+                print(
+                    f"\n[Burst {idx + 1}/{len(burst_files)}] {bid}: already in {zarr_dir} "
+                    f"({existing_dates} dates), skipping."
+                )
+                continue
+            shutil.rmtree(burst_zarr_dir, ignore_errors=True)
+
         t0 = time.perf_counter()
         raw_dir = work_dir / f"raw_{bid}"
         raw_dir.mkdir(parents=True, exist_ok=True)
@@ -161,6 +173,12 @@ def build_zarr_stack(
             f"| free /tmp: {_disk_free_gb(work_dir):.1f} GB"
         )
         asf.download(str(raw_dir), file_ids, n_jobs=download_jobs, skip_exist=True)
+        # Retry pass for any bursts that timed out during ASF on-the-fly extraction
+        s1_probe = S1(str(raw_dir))
+        n_got = len(s1_probe.df) if getattr(s1_probe, "df", None) is not None else 0
+        if n_got < len(file_ids):
+            print(f"  Retry pass: {len(file_ids) - n_got} missing scene(s), re-fetching with skip_exist=True...")
+            asf.download(str(raw_dir), file_ids, n_jobs=max(2, download_jobs // 2), skip_exist=True)
         print(f"  Raw burst disk size: {_dir_size_mb(raw_dir):.1f} MB ({time.perf_counter() - t0:.1f}s)")
 
         s1_scan = S1(str(raw_dir))
@@ -169,9 +187,10 @@ def build_zarr_stack(
 
         s1 = S1(str(raw_dir), DEM=dem_path)
         t1 = time.perf_counter()
+        append_flag = zarr_dir.exists() and any(zarr_dir.iterdir())
         print(
             f"  Geocoding {bid} -> {zarr_dir} (ref={ref_date}, epsg={epsg}, "
-            f"res={resolution}, append={idx > 0})"
+            f"res={resolution}, scheduler={transform_scheduler}, append={append_flag})"
         )
         s1.transform(
             str(zarr_dir),
@@ -182,15 +201,16 @@ def build_zarr_stack(
             remove_tidal_phase=True,
             bbox=bbox_wgs84,
             overwrite=True,
-            append=(idx > 0),
+            append=append_flag,
             n_jobs=transform_jobs,
+            scheduler=transform_scheduler,
         )
         print(
             f"  Transform done in {time.perf_counter() - t1:.1f}s "
             f"| Zarr size: {_dir_size_mb(zarr_dir):.1f} MB"
         )
 
-        del s1, s1_scan
+        del s1, s1_scan, s1_probe
         gc.collect()
         if not keep_raw:
             shutil.rmtree(raw_dir, ignore_errors=True)
@@ -674,6 +694,12 @@ def main() -> None:
     ap.add_argument("--work-dir", default="/tmp/s1_burst_work", help="Ephemeral scratch directory for raw bursts")
     ap.add_argument("--out-dir", default="/kaggle/working/s1_outputs", help="Persistent output directory")
     ap.add_argument("--download-jobs", type=int, default=8, help="Parallel ASF download threads")
+    ap.add_argument(
+        "--transform-scheduler",
+        default="sequential",
+        choices=["sequential", "threading", "loky"],
+        help="S1.transform scheduler (sequential avoids joblib pickling OOM on >100-date stacks)",
+    )
     ap.add_argument("--keep-raw", action="store_true", help="Do not delete raw bursts from work-dir")
     ap.add_argument("--no-dam-ts", action="store_true", help="Skip per-date dam pixel time-series export")
     args = ap.parse_args()
@@ -732,6 +758,7 @@ def main() -> None:
             work_dir=work_dir,
             zarr_dir=zarr_dir,
             download_jobs=args.download_jobs,
+            transform_scheduler=args.transform_scheduler,
             keep_raw=args.keep_raw,
         )
     else:
