@@ -30,7 +30,7 @@
       "vel_time_mmyr": -20.33
     },
     "block_boot_ci95_dr2_time_lag0": [
-      0.069,
+      0.078,
       0.923
     ],
     "block_boot_ci95_dr2_hydro_lag0": [
@@ -39,7 +39,7 @@
     ],
     "block_boot_ci95_vel_time_lag0": [
       -22.48,
-      -17.91
+      -17.89
     ],
     "is_placebo_control": false
   },
@@ -74,7 +74,7 @@
       "vel_time_mmyr": -10.02
     },
     "block_boot_ci95_dr2_time_lag0": [
-      0.03,
+      0.033,
       0.845
     ],
     "block_boot_ci95_dr2_hydro_lag0": [
@@ -82,8 +82,8 @@
       0.073
     ],
     "block_boot_ci95_vel_time_lag0": [
-      -15.17,
-      -5.93
+      -14.94,
+      -5.91
     ],
     "is_placebo_control": false
   },
@@ -126,8 +126,8 @@
       0.148
     ],
     "block_boot_ci95_vel_time_lag0": [
-      -2.58,
-      2.39
+      -2.4,
+      2.42
     ],
     "is_placebo_control": true
   },
@@ -163,15 +163,15 @@
     },
     "block_boot_ci95_dr2_time_lag0": [
       0.0,
-      0.204
+      0.203
     ],
     "block_boot_ci95_dr2_hydro_lag0": [
       0.003,
-      0.309
+      0.303
     ],
     "block_boot_ci95_vel_time_lag0": [
-      -141.4,
-      38.93
+      -127.83,
+      39.38
     ],
     "is_placebo_control": false
   },
@@ -207,15 +207,15 @@
     },
     "block_boot_ci95_dr2_time_lag0": [
       0.0,
-      0.124
+      0.122
     ],
     "block_boot_ci95_dr2_hydro_lag0": [
-      0.007,
-      0.278
+      0.006,
+      0.274
     ],
     "block_boot_ci95_vel_time_lag0": [
-      -58.94,
-      60.94
+      -40.4,
+      59.99
     ],
     "is_placebo_control": true
   },
@@ -250,16 +250,16 @@
       "vel_time_mmyr": -8.19
     },
     "block_boot_ci95_dr2_time_lag0": [
-      0.0,
-      0.446
+      0.001,
+      0.484
     ],
     "block_boot_ci95_dr2_hydro_lag0": [
-      0.026,
-      0.68
+      0.03,
+      0.571
     ],
     "block_boot_ci95_vel_time_lag0": [
-      -576.65,
-      523.99
+      -145.17,
+      401.06
     ],
     "is_placebo_control": false
   },
@@ -295,15 +295,15 @@
     },
     "block_boot_ci95_dr2_time_lag0": [
       0.0,
-      0.408
+      0.428
     ],
     "block_boot_ci95_dr2_hydro_lag0": [
-      0.021,
-      0.552
+      0.018,
+      0.482
     ],
     "block_boot_ci95_vel_time_lag0": [
-      -616.18,
-      641.31
+      -225.55,
+      336.44
     ],
     "is_placebo_control": true
   }

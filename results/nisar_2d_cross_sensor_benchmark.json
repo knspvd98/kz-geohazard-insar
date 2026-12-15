@@ -9,27 +9,27 @@
       },
       "RAW+lin": {
         "mae": 5.91,
-        "rmse": 7.97,
-        "r": 0.099,
-        "med": 1.35
+        "rmse": 7.98,
+        "r": 0.098,
+        "med": 1.36
       },
       "RAW+quad": {
         "mae": 5.27,
         "rmse": 7.2,
-        "r": 0.222,
+        "r": 0.221,
         "med": 1.66
       },
       "IPS+lin": {
-        "mae": 12.94,
+        "mae": 12.95,
         "rmse": 15.8,
-        "r": 0.467,
-        "med": 8.04
+        "r": 0.466,
+        "med": 8.06
       },
       "IPS+quad": {
         "mae": 7.0,
         "rmse": 9.85,
-        "r": 0.157,
-        "med": 0.96
+        "r": 0.156,
+        "med": 0.94
       }
     },
     "Active |S1|>10mm": {
@@ -42,58 +42,58 @@
       "RAW+lin": {
         "mae": 12.42,
         "rmse": 17.2,
-        "r": 0.716,
-        "med": -4.84
+        "r": 0.717,
+        "med": -4.8
       },
       "RAW+quad": {
-        "mae": 12.32,
-        "rmse": 17.07,
+        "mae": 12.34,
+        "rmse": 17.09,
         "r": 0.746,
         "med": -3.28
       },
       "IPS+lin": {
-        "mae": 14.18,
-        "rmse": 17.73,
-        "r": 0.698,
-        "med": 6.74
+        "mae": 14.19,
+        "rmse": 17.75,
+        "r": 0.699,
+        "med": 6.71
       },
       "IPS+quad": {
-        "mae": 14.28,
-        "rmse": 20.99,
+        "mae": 14.29,
+        "rmse": 21.01,
         "r": 0.537,
-        "med": -1.29
+        "med": -1.27
       }
     },
     "TSF Dam": {
       "Zero": {
-        "mae": 8.78,
-        "rmse": 10.18,
+        "mae": 3.54,
+        "rmse": 4.4,
         "r": 0.0,
         "med": 0.0
       },
       "RAW+lin": {
-        "mae": 11.08,
-        "rmse": 18.54,
-        "r": 0.47,
-        "med": -10.42
+        "mae": 3.54,
+        "rmse": 4.57,
+        "r": 0.688,
+        "med": -2.5
       },
       "RAW+quad": {
-        "mae": 11.1,
-        "rmse": 18.52,
-        "r": 0.472,
-        "med": -9.53
+        "mae": 3.6,
+        "rmse": 4.56,
+        "r": 0.627,
+        "med": -2.5
       },
       "IPS+lin": {
-        "mae": 20.6,
-        "rmse": 23.27,
-        "r": 0.468,
-        "med": 10.06
+        "mae": 15.78,
+        "rmse": 17.55,
+        "r": -0.004,
+        "med": 11.42
       },
       "IPS+quad": {
-        "mae": 11.66,
-        "rmse": 17.83,
-        "r": 0.476,
-        "med": -5.2
+        "mae": 5.38,
+        "rmse": 6.53,
+        "r": 0.556,
+        "med": 0.7
       }
     }
   },
@@ -107,7 +107,7 @@
     },
     "aktogay_plant_ctrl": {
       "n_px": 569,
-      "nisar_up_mmyr": 8.59,
+      "nisar_up_mmyr": 8.53,
       "nisar_ew_mmyr": 2.81,
       "s1_up_mmyr": -0.64,
       "s1_ew_mmyr": -2.01
@@ -115,7 +115,7 @@
     "aktogay_natural_ctrl": {
       "n_px": 2254,
       "nisar_up_mmyr": -0.1,
-      "nisar_ew_mmyr": 0.01,
+      "nisar_ew_mmyr": 0.02,
       "s1_up_mmyr": 0.07,
       "s1_ew_mmyr": 0.02
     }
@@ -130,29 +130,21 @@
       "20261202"
     ],
     "zones": {
-      "ssgpo_west_arc_cluster2": {
-        "n_px": 23,
-        "s1_desc_mm": 1.52,
-        "nisar_asc_mm": -4.46,
-        "cross_2d_up_mm": -0.37,
-        "cross_2d_ew_mm": 7.73,
-        "nisar_winter_coh": 0.472
-      },
       "ssgpo_crest": {
-        "n_px": 105,
-        "s1_desc_mm": 4.61,
-        "nisar_asc_mm": -1.22,
-        "cross_2d_up_mm": 2.59,
-        "cross_2d_ew_mm": 5.41,
-        "nisar_winter_coh": 0.513
+        "n_px": 21,
+        "s1_desc_mm": 3.9,
+        "nisar_asc_mm": 5.23,
+        "cross_2d_up_mm": 5.73,
+        "cross_2d_ew_mm": -1.45,
+        "nisar_winter_coh": 0.407
       },
       "ssgpo_slope": {
-        "n_px": 166,
-        "s1_desc_mm": 2.85,
-        "nisar_asc_mm": -3.86,
-        "cross_2d_up_mm": -0.65,
-        "cross_2d_ew_mm": 6.6,
-        "nisar_winter_coh": 0.569
+        "n_px": 47,
+        "s1_desc_mm": 4.74,
+        "nisar_asc_mm": -2.54,
+        "cross_2d_up_mm": 1.35,
+        "cross_2d_ew_mm": 6.62,
+        "nisar_winter_coh": 0.48
       },
       "karatomarskoe_dam": {
         "n_px": 25,

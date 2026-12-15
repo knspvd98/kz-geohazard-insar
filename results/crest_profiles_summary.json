@@ -9,11 +9,11 @@
   },
   "shardara_dam": {
     "length_km": 4.63,
-    "min_vel_mmyr": 0.78,
-    "peak_to_peak_mmyr": 16.58,
-    "max_grad_mm_yr_100m": 7.03,
-    "p95_grad_mm_yr_100m": 3.96,
-    "max_angular_distortion_beta": 0.000117
+    "min_vel_mmyr": -2.76,
+    "peak_to_peak_mmyr": 5.83,
+    "max_grad_mm_yr_100m": 2.08,
+    "p95_grad_mm_yr_100m": 1.45,
+    "max_angular_distortion_beta": 3.46e-05
   },
   "aktogay_mine": {
     "length_km": 10.26,

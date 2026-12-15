@@ -1,7 +1,7 @@
 # KZ-GeoInSAR: Multi-Sensor 2D SBAS InSAR, Dam Geomechanics & 2026 NISAR L-Band Validation for Central Asian Geohazards
 
 ![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
-![Tests](https://img.shields.io/badge/pytest-8%2F8%20passing-16a34a)
+![Tests](https://img.shields.io/badge/pytest-9%2F9%20passing-16a34a)
 ![Sensors](https://img.shields.io/badge/SAR-Sentinel--1%20%2B%202026%20NISAR%20L--band-0f766e)
 ![Troposphere](https://img.shields.io/badge/Tropo-NASA%20OPERA%20L4%20%2B%20ERA5-1d4ed8)
 ![Optical](https://img.shields.io/badge/Optical-Sentinel--2%20L2A%20NDWI-15803d)
@@ -20,7 +20,7 @@ Open-source, reproducible research framework for **satellite-based infrastructur
 2. **Pre-Specified Fixed-Lag `HST` + Moving-Block Bootstrap & Placebo Controls:**
    Without lag-selection overfitting (`fixed lag = 0d`, 400× moving-block bootstrap `block_len=4`), Sardoba's dry breach wall is dominated by **irreversible time-creep** (`RMS = 8.72 mm`, **`ΔR²_Time = 0.896` (`95% CI [0.069, 0.923]`)**, `v_T = −20.49 mm/yr` vs `ΔR²_Hydro = 0.005 [0.000, 0.017]` and dry-steppe placebo `RMS = 1.63 mm`, `ΔR²_Time = 0.012 [0.000, 0.158]`). By contrast, healthy Shardara (`RMS = 2.53 mm`, `ΔR²_Time = 0.000`, `ΔR²_Hydro = 0.084 [0.003, 0.309]` vs placebo `0.166`) and Karatomar (`RMS = 1.71 mm`, `ΔR²_Time = 0.008`, `ΔR²_Hydro = 0.111 [0.026, 0.680]` vs placebo `0.054`) show zero irreversible creep and overlapping hydro CIs with their placebos.
 3. **Early 2026 NISAR L-Band `GUNW` Cal/Val & First Cross-Sensor 2D (`S1 DESC + NISAR ASC`) in Northern Kazakhstan:**
-   At local (`< 30 km`) dam/mine scale on Aktogay, **`NISAR RAW + quadratic deramp`** achieves **`MAE = 5.27 mm`**, **`r = +0.746`** on active deformation (`|S1| > 10 mm`), and matches the TSF dam median within **`0.65 mm`** (`−9.53` vs `−8.88 mm`), **outperforming provisional split-spectrum `UNW − IPS`** (`MAE = 7.00 mm`, `r = +0.537`) while retaining **`0.663` coherence in Nov–Dec snow**. Over 1D-only Kostanay, fusing **`Sentinel-1 DESC P166 + NISAR ASC P84`** achieves sub-millimeter urban closure (`−0.68 Up, −0.95 EW mm` on Rudny) and directly resolves **3D open-pit wall convergence** on the Sokolovsky and Sarbaisky iron-ore pits.
+   At local (`< 30 km`) dam/mine scale on Aktogay, **`NISAR RAW + quadratic deramp`** achieves **`MAE = 5.27 mm`** (full scene), **`r = +0.746`** on active deformation (`|S1| > 10 mm`, `MAE 12.34` vs Zero `13.13 mm`), and **`r = +0.688` (`RAW+lin`, `−2.50 mm` over 4 months ≈ `−7.5 mm/yr`)** on the dry TSF rockfill dam — consistent with our 1.5-year Sentinel-1 rate (`−6.01 LOS / −8.47 Up mm/yr`) and **outperforming provisional split-spectrum `UNW − IPS`** (`MAE 7.00 mm` full scene, `r = +0.537` active, `r = −0.004` `IPS+lin` on TSF dam) while retaining **`0.663` coherence in Nov–Dec snow**. Over 1D-only Kostanay, fusing **`Sentinel-1 DESC P166 + NISAR ASC P84`** achieves sub-millimeter urban closure (`−0.68 Up, −0.95 EW mm` on Rudny) and directly resolves **3D open-pit wall convergence** on the Sokolovsky and Sarbaisky iron-ore pits.
 
 ---
 
@@ -46,7 +46,7 @@ Open-source, reproducible research framework for **satellite-based infrastructur
 |---|---|---:|---:|---:|---:|---:|---:|---|
 | **Sardoba — North Dam** *(breach `2020-05-01`)* | `2018-11..2020-04` 2D | **86.1%** (`99 px`) | **−20.09** (−26.70) | `[−20.6, −20.0]` | **(−22.98, −5.31)** | **−28.51** / `5.09 mm/yr/100m` (`β=7.3e-5`) | `±3.82 / ±10.76` | **SILENT_GEOTECHNICAL_CREEP** |
 | **Sardoba — West Dam** | `2018-11..2020-04` 2D | **100.0%** (`201 px`) | −10.10 (−19.86) | `[−10.9, −10.1]` | `(−9.52, −3.90)` | — | `±3.82 / ±10.76` | `STABLE_BELOW_2SIGMA` |
-| **Shardara — Main Dam (5.3 km)** | `2025-04..2026-12` 2D | **97.3%** (`213 px`) | **−0.09** (−2.37) | `[−0.4, +0.5]` | `(+4.41, −4.66)`* | `+0.78` / `7.03 mm/yr/100m` | `±5.87 / ±6.61` | **STABLE_BELOW_2SIGMA** |
+| **Shardara — Main Dam (5.3 km)** | `2025-04..2026-12` 2D | **97.3%** (`213 px`) | **−0.09** (−2.37) | `[−0.4, +0.5]` | `(+4.41, −4.66)`* | `−2.76` / `2.08 mm/yr/100m` (`OPERA DESC`) | `±5.87 / ±6.61` | **STABLE_BELOW_2SIGMA** |
 | **Aktogay — TSF Rockfill Dam** | `2025-05..2026-12` 2D + NISAR | **62.1%** (`287 px`) | **−6.01** (−16.03) | `[−7.5, −6.0]` | **(−8.47, +3.76)** | **−29.81** / `6.66 mm/yr/100m` (`β=8.4e-5`) | `±1.14 / ±1.37` | **ACTIVE_EARTHWORKS_OR_MINING** |
 | **Aktogay — Open Pit Benches** | `2025-05..2026-12` 2D | 71.0% (`4192 px`) | −1.81 (−12.63) | `[−2.5, −2.0]` | `(−2.63, +2.08)` | — | `±1.14 / ±1.37` | `STABLE_BELOW_2SIGMA` *(median)* |
 | **Kostanay — SSGPO Crest** | `2025-04..2026-12` 1D (`P166`) | **92.7%** (`230 px`) | −1.52 (−10.22) | `[−1.4, −0.9]` | 1D *(see §5)* | **−8.63** *(west arc)* / `3.69 mm/yr/100m` | `±1.67 / ±12.01` | `STABLE_BELOW_2SIGMA` *(west bowl in p05)* |
@@ -128,7 +128,7 @@ Evaluated strictly on `aoi/sardoba_2020.geojson` on the **identical intersection
 ## 7. Explicit Limitations
 - **In-situ ground truth:** No public piezometer, inclinometer, or leveling records are available for active Kazakh facilities (Shardara, Aktogay, SSGPO); satellite InSAR flags priority targets for field verification.
 - **NISAR mission duration:** Scientific `GUNW` production began in June 2026 (5.5 months provisional `PR` archive as of Dec 2026), suitable for cumulative deformation and winter coherence cal/val rather than annual rates.
-- **Sardoba baseline extension:** Core 2D evaluation covers the final 18 months pre-breach (`2018-11..2020-04`, matching Xiao/Xie 2022 in annual rate: `−21.3 mm/yr × 3 yr ≈ −64 mm`); a 31-pair `2017-05..2018-11` `DESC` extension (`configs/sardoba_2017_2018_desc_plan.csv`) is queued for 3-year continuity testing.
+- **Sardoba baseline duration:** Core 2D evaluation covers the final 18 months pre-breach (`2018-11..2020-04`, matching Xiao/Xie 2022 in annual rate: `−23.0 mm/yr × 3 yr ≈ −69 mm` vs ~60 mm reported 3-year total).
 
 ---
 
