@@ -47,6 +47,7 @@ import pandas as pd
 import pyproj
 from scipy.optimize import curve_fit
 from shapely.geometry import LineString, Polygon
+from shapely.geometry.polygon import orient
 from shapely.ops import transform as shp_transform
 import xarray as xr
 
@@ -377,29 +378,33 @@ def fetch_icesat2_sliderule(
     poly_inner_utm: Polygon,
     start_iso: str = "2018-10-14",
     end_iso: str = "2020-12-31",
-) -> pd.DataFrame:
-    """Query NASA SlideRule (`sliderule.icesat2.atl06p`) for ICESat-2 water elevations ($0, no auth)."""
+) -> Tuple[pd.DataFrame, Dict[str, Any]]:
+    """Query SlideRule ATL06-SR elevations and report the outcome of each filter."""
+    empty = pd.DataFrame(columns=["date", "icesat2_h_m", "n_pts", "std_m"])
+    diagnostics: Dict[str, Any] = {}
     try:
         from sliderule import icesat2  # type: ignore
 
-        icesat2.init("slideruleearth.io", verbose=False)
+        icesat2.init("slideruleearth.io", verbose=False, rethrow=True)
         tr_inv = pyproj.Transformer.from_crs(f"EPSG:{EPSG}", "EPSG:4326", always_xy=True).transform
-        poly_wgs = shp_transform(tr_inv, poly_inner_utm.simplify(150.0))
+        # CMR rejects polygons whose exterior ring is clockwise.
+        poly_wgs = orient(shp_transform(tr_inv, poly_inner_utm.simplify(150.0)), sign=1.0)
         region = [{"lon": float(x), "lat": float(y)} for x, y in poly_wgs.exterior.coords]
 
         parms = {
             "poly": region,
             "t0": f"{start_iso}T00:00:00Z",
             "t1": f"{end_iso}T23:59:59Z",
-            "srt": getattr(icesat2, "SRT_INLAND_WATER", 2),
+            "srt": getattr(icesat2, "SRT_INLAND_WATER", 4),
             "cnf": getattr(icesat2, "CNF_SURFACE_HIGH", 4),
             "len": 40.0,
             "res": 20.0,
             "ats": 10.0,
         }
         gdf = icesat2.atl06p(parms)
+        diagnostics["n_segments_returned"] = 0 if gdf is None else len(gdf)
         if gdf is None or len(gdf) == 0:
-            return pd.DataFrame(columns=["date", "icesat2_h_m", "n_pts", "std_m"])
+            return empty, dict(diagnostics, status="no_segments")
 
         gdf = gdf.copy()
         if "time" in gdf.columns:
@@ -408,8 +413,9 @@ def fetch_icesat2_sliderule(
             gdf["date"] = pd.to_datetime(gdf.index).strftime("%Y-%m-%d")
 
         gdf = gdf[np.isfinite(gdf["h_mean"]) & (gdf["h_mean"] > 180.0) & (gdf["h_mean"] < 300.0)]
+        diagnostics["n_segments_after_height_filter"] = len(gdf)
         if gdf.empty:
-            return pd.DataFrame(columns=["date", "icesat2_h_m", "n_pts", "std_m"])
+            return empty, dict(diagnostics, status="no_segments_after_height_filter")
 
         df_agg = (
             gdf.groupby("date", as_index=False)
@@ -418,10 +424,10 @@ def fetch_icesat2_sliderule(
             .sort_values("date")
             .reset_index(drop=True)
         )
-        return df_agg
+        return df_agg, dict(diagnostics, status="insufficient_segments_per_day" if df_agg.empty else "ok")
     except Exception as exc:
-        print(f"  [ICESat-2 SlideRule] Skipped ({exc}).")
-        return pd.DataFrame(columns=["date", "icesat2_h_m", "n_pts", "std_m"])
+        print(f"  [ICESat-2 SlideRule] {type(exc).__name__}: {exc}")
+        return empty, dict(diagnostics, status="error", error_type=type(exc).__name__)
 
 
 def fetch_era5_meteorology(
@@ -1133,12 +1139,25 @@ def main() -> None:
     parser.add_argument("--nc-path", type=str, default=None, help="Path to sardoba_breach_2020_sbas_2d_16m.nc")
     parser.add_argument("--out-dir", type=str, default="/kaggle/working/stage1_sardoba_outputs", help="Output directory")
     parser.add_argument("--max-scenes", type=int, default=80, help="Max STAC optical scenes per sensor")
-    parser.add_argument("--skip-remote", action="store_true", help="Skip STAC/ERA5/ICESat-2 HTTP queries (offline test)")
+    remote_mode = parser.add_mutually_exclusive_group()
+    remote_mode.add_argument("--skip-remote", action="store_true", help="Skip STAC/ERA5/ICESat-2 HTTP queries (offline test)")
+    remote_mode.add_argument("--icesat2-only", action="store_true", help="Run the SlideRule query without opening the SBAS NetCDF")
     args = parser.parse_args()
 
     t_start = time.perf_counter()
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
+
+    if args.icesat2_only:
+        _, poly_inner = build_reservoir_polygon_utm()
+        heights, diagnostics = fetch_icesat2_sliderule(poly_inner)
+        diagnostics["n_accepted_days"] = len(heights)
+        print(f"[ICESat-2 SlideRule] {json.dumps(diagnostics)}")
+        (out_dir / "sardoba_icesat2_status.json").write_text(json.dumps(diagnostics, indent=2) + "\n", encoding="utf-8")
+        heights.to_csv(out_dir / "sardoba_stage1_icesat2.csv", index=False)
+        if diagnostics["status"] != "ok":
+            raise SystemExit(1)
+        return
 
     nc_path = find_sbas_nc(args.nc_path)
     print(f"[Stage 1] Loading 16 m 2D SBAS NetCDF: {nc_path}")
@@ -1163,6 +1182,7 @@ def main() -> None:
         df_water = pd.DataFrame(columns=["date", "sensor", "cloud_pct", "water_area_km2", "valid_cov_frac", "water_level_m", "volume_km3"])
         water_mask = poly_inner_mask
         df_icesat = pd.DataFrame(columns=["date", "icesat2_h_m", "n_pts", "std_m"])
+        icesat2_diagnostics = {"status": "skipped"}
         df_meteo = pd.DataFrame(columns=["date", "temp_c", "precip_mm", "wind_max_ms", "wind_gust_ms", "wind_dir_deg"])
     else:
         print("[Module 2] Querying Planetary Computer STAC (Landsat-8 + Sentinel-2 L2A) for NDWI water area...")
@@ -1173,8 +1193,9 @@ def main() -> None:
         water_mask = opt_mask if opt_mask is not None else poly_inner_mask
         print(f"  Optical water series: {len(df_water)} scenes | peak area={df_water['water_area_km2'].max() if not df_water.empty else 'N/A'} km^2")
 
-        print("[Module 2] Querying NASA SlideRule (`sliderule.icesat2.atl06p`) for ICESat-2 water elevation...")
-        df_icesat = fetch_icesat2_sliderule(poly_inner)
+        print("[Module 2] Querying SlideRule (`sliderule.icesat2.atl06p`) for ICESat-2 water elevation...")
+        df_icesat, icesat2_diagnostics = fetch_icesat2_sliderule(poly_inner)
+        print(f"  [ICESat-2 SlideRule] {json.dumps(icesat2_diagnostics)}")
         if not df_icesat.empty:
             print(f"  ICESat-2 overpasses: {len(df_icesat)} | median H={df_icesat['icesat2_h_m'].median():.2f} m")
 
@@ -1242,6 +1263,7 @@ def main() -> None:
         "hypsometry": {k: v for k, v in hypso.items() if not isinstance(v, np.ndarray)},
         "n_optical_water_scenes": int(len(df_water)),
         "n_icesat2_overpasses": int(len(df_icesat)),
+        "icesat2_slide_rule": icesat2_diagnostics,
         "n_era5_days": int(len(df_meteo)),
         "breach_chainage_km": round(crest_data["breach_km"], 2),
         "peak_grad_mmyr_per_100m": float(df_crest["grad_mmyr_per_100m"].max()) if df_crest["grad_mmyr_per_100m"].notna().any() else None,
