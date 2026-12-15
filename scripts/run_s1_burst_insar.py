@@ -699,6 +699,7 @@ def main() -> None:
     )
     ap.add_argument("--keep-raw", action="store_true", help="Do not delete raw bursts from work-dir")
     ap.add_argument("--no-dam-ts", action="store_true", help="Skip per-date dam pixel time-series export")
+    ap.add_argument("--tar-zarr", action="store_true", help="Archive .zarr into a single .zarr.tar and remove unpacked chunks (fast Kaggle output)")
     args = ap.parse_args()
 
     repo_root = Path(__file__).resolve().parents[1]
@@ -778,6 +779,17 @@ def main() -> None:
     )
     print("\n=== SUMMARY ===")
     print(json.dumps({k: v for k, v in meta.items() if k != "dates"}, indent=2))
+
+    if args.tar_zarr and zarr_dir.exists():
+        import tarfile
+
+        tar_path = zarr_dir.with_suffix(".zarr.tar")
+        t_tar = time.perf_counter()
+        print(f"\nArchiving {zarr_dir.name} -> {tar_path.name} ...")
+        with tarfile.open(tar_path, "w") as tf:
+            tf.add(zarr_dir, arcname=zarr_dir.name)
+        shutil.rmtree(zarr_dir, ignore_errors=True)
+        print(f"  Archived in {time.perf_counter() - t_tar:.1f}s ({tar_path.stat().st_size / 1024**2:.1f} MB); unpacked Zarr removed.")
 
 
 if __name__ == "__main__":

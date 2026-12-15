@@ -56,17 +56,38 @@ SARDOBA_WAYPOINTS: list[tuple[str, float, float]] = [
 
 
 def find_zarr_dir(root: Path, hint: str = "") -> Path:
-    """Locate a .zarr directory inside a Kaggle Dataset mount or output folder."""
+    """Locate a .zarr directory (or unpack a .zarr.tar archive to /tmp) inside a Kaggle Dataset."""
+    import tarfile
+
     if root.is_dir() and root.name.endswith(".zarr"):
         return root
+    if root.is_file() and root.name.endswith(".zarr.tar"):
+        unpack_root = Path("/tmp/sbas_zarr_unpack")
+        unpack_root.mkdir(parents=True, exist_ok=True)
+        target = unpack_root / root.name[:-4]
+        if not target.exists():
+            print(f"Extracting {root.name} -> {target} ...")
+            with tarfile.open(root, "r") as tf:
+                tf.extractall(unpack_root)
+        return target
+
     cands = sorted(p for p in root.rglob("*.zarr") if p.is_dir())
     if hint:
         matched = [p for p in cands if hint.lower() in p.name.lower()]
         if matched:
             return matched[0]
-    if not cands:
-        raise FileNotFoundError(f"No .zarr directory found under {root}")
-    return cands[0]
+    if cands:
+        return cands[0]
+
+    tar_cands = sorted(p for p in root.rglob("*.zarr.tar") if p.is_file())
+    if hint:
+        matched_t = [p for p in tar_cands if hint.lower() in p.name.lower()]
+        if matched_t:
+            return find_zarr_dir(matched_t[0], hint=hint)
+    if tar_cands:
+        return find_zarr_dir(tar_cands[0], hint=hint)
+
+    raise FileNotFoundError(f"No .zarr directory or .zarr.tar found under {root}")
 
 
 def build_connected_short_pairs(
