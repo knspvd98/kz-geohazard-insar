@@ -12,7 +12,7 @@
       "type": "Feature",
       "properties": {
         "id": "sardoba_north_dam",
-        "name": "Sardoba Northern Embankment (PK 6-10 breach wall, in S1 swath)",
+        "name": "Sardoba Northern Embankment (C-D, in S1 swath)",
         "role": "dam_crest",
         "verified_on": "Esri World Imagery z15 one-sided dry buffer (in S1 swath, 0% water)",
         "pixel_inclusion_rule": "all_touched=False"
@@ -53,7 +53,7 @@
       "type": "Feature",
       "properties": {
         "id": "sardoba_west_dam",
-        "name": "Sardoba Western Embankment (N-S & SW arm)",
+        "name": "Sardoba Western Embankment (B-C May 1 2020 breach section & A-B arm)",
         "role": "dam_crest",
         "verified_on": "Esri World Imagery z15 one-sided dry buffer (0% water)",
         "pixel_inclusion_rule": "all_touched=False"

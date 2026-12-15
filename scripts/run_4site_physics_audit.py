@@ -719,7 +719,7 @@ def main():
                 cl = CREST_CENTERLINES_WGS84[sid]["coords"]
                 ax.plot([p[0] for p in cl], [p[1] for p in cl], "--", color="#ffffff", lw=1.4, label="Chainage axis")
             if sid == "sardoba_breach_2020":
-                ax.scatter([68.436], [40.3607], marker="*", s=160, color="#fde047", edgecolor="black", zorder=10, label="May 1, 2020 breach")
+                ax.scatter([68.4210], [40.3365], marker="*", s=160, color="#fde047", edgecolor="black", zorder=10, label="May 1, 2020 breach (west wall B–C)")
                 ax.legend(loc="lower left", fontsize=7.5)
             ax.set_xlim(bbox[0], bbox[2]); ax.set_ylim(bbox[1], bbox[3])
             ax.set_title(f"{title} [{dt_lbl}]", fontsize=9.2, fontweight="bold")
@@ -760,7 +760,7 @@ def main():
                 xs, ys = g_utm.exterior.xy
                 ax.plot(np.array(xs) / 1000.0, np.array(ys) / 1000.0, color="#0f172a" if "dam" in role else "#16a34a", lw=1.4)
         if sid == "sardoba_breach_2020":
-            bx, by = tr_p(68.436, 40.3607)
+            bx, by = tr_p(68.4210, 40.3365)
             ax.scatter([bx / 1000.0], [by / 1000.0], marker="*", s=160, color="#fde047", edgecolor="black", zorder=10, label="May 1, 2020 breach")
             ax.legend(loc="lower left", fontsize=7.5)
         # Scale bar (2 km) + North arrow
@@ -813,7 +813,7 @@ def main():
         pc = plot_cache["sardoba_breach_2020"]
         t = pc["t_yr"]
         if "sardoba_north_dam" in pc["curves"]:
-            ax.plot(t, pc["curves"]["sardoba_north_dam"], "-o", ms=3, color="#dc2626", lw=2, label="North Dam (breach wall)")
+            ax.plot(t, pc["curves"]["sardoba_north_dam"], "-o", ms=3, color="#dc2626", lw=2, label="North Dam (C–D)")
         if "sardoba_ag_fields" in pc["curves"]:
             ax.plot(t, pc["curves"]["sardoba_ag_fields"], "--", color="#64748b", lw=1.4, label="Irrigated Fields")
         if "sardoba_urban_south" in pc["curves"]:

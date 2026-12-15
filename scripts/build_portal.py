@@ -60,8 +60,8 @@ SITE_CONFIG = [
 ]
 
 ZONE_NAMES = {
-    "sardoba_north_dam": "Sardoba Northern Embankment (PK 6–10)",
-    "sardoba_west_dam": "Sardoba Western Embankment",
+    "sardoba_north_dam": "Sardoba Northern Embankment (C–D)",
+    "sardoba_west_dam": "Sardoba Western Embankment (B–C breach section)",
     "sardoba_urban_south": "Urban Reference South",
     "sardoba_dry_ctrl_west": "Dry Steppe Control West",
     "sardoba_ag_fields": "Irrigated Cropland West",
@@ -529,19 +529,19 @@ const outlineLayer = L.geoJSON(GEOJSON, {{
   }}
 }}).addTo(map);
 
-// Quiet cartographic crosshair at May 1, 2020 Sardoba breach
+// Quiet cartographic crosshair at May 1, 2020 Sardoba breach (western wall B-C, Xie et al. 2022)
 const breachIcon = L.divIcon({{
   className: '',
   html: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="4.5" stroke="#ffffff" stroke-width="1.5"/><path d="M8 1v2.5M8 12.5V15M1 8h2.5M12.5 8H15" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round"/></svg>`,
   iconSize: [16, 16],
   iconAnchor: [8, 8]
 }});
-L.marker([40.3603, 68.4360], {{ icon: breachIcon }}).addTo(map).bindPopup(`
+L.marker([40.3365, 68.4210], {{ icon: breachIcon }}).addTo(map).bindPopup(`
   <div class="pop-wrap">
-    <div class="pop-title">May 1, 2020 breach (PK 6&ndash;8)</div>
+    <div class="pop-title">May 1, 2020 breach (west wall B&ndash;C)</div>
     <table class="pop-table">
-      <tr><td>Location</td><td>40.3603&deg;N, 68.4360&deg;E</td></tr>
-      <tr><td>2D Vertical</td><td>&minus;23.0 mm/yr</td></tr>
+      <tr><td>Location</td><td>40.3365&deg;N, 68.4210&deg;E</td></tr>
+      <tr><td>West dam p05</td><td>&minus;19.9 mm/yr LOS</td></tr>
     </table>
   </div>
 `);

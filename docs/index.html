@@ -275,7 +275,7 @@
         </thead>
         <tbody>
           <tr>
-            <td>Sardoba North Dam (breach wall)</td>
+            <td>Sardoba North Dam (C&ndash;D)</td>
             <td class="muted">2018-11..2020-04</td>
             <td class="num">86.1%</td>
             <td class="num">&minus;20.09</td>
@@ -329,7 +329,7 @@
       <a href="figures/fig1_study_area_s2_context.jpg" target="_blank" rel="noopener">
         <img src="figures/fig1_study_area_s2_context.jpg" alt="Sentinel-2 10m optical context and digitized polygons across four Central Asian sites" loading="lazy"/>
       </a>
-      <figcaption><span>Figure 1.</span> 10 m Sentinel-2 optical context and digitized dry-embankment polygons across the four benchmark sites. Panel A shows the post-breach Sardoba Reservoir (May 24, 2020) with the breach gap intersecting the pre-breach northern embankment polygon.</figcaption>
+      <figcaption><span>Figure 1.</span> 10 m Sentinel-2 optical context and digitized dry-embankment polygons across the four benchmark sites. Panel A shows the post-breach Sardoba Reservoir (May 24, 2020); the May 1, 2020 breach occurred on the western embankment (B&ndash;C, 40.3365&deg;N, 68.4210&deg;E; Xie et al., 2022).</figcaption>
     </figure>
     <figure>
       <a href="figures/fig2_4site_2d_velocity_maps.jpg" target="_blank" rel="noopener">
@@ -342,7 +342,7 @@
   <section>
     <h2>2. Time series and fixed-lag HST decomposition</h2>
     <p>
-      To avoid lag-selection overfitting on short series, Hydrostatic&ndash;Season&ndash;Time (HST) regression is evaluated at a pre-specified 0-day lag with 400&times; moving-block bootstrap confidence intervals and non-dam dry-steppe placebo controls. On Sardoba, irreversible linear creep explains &Delta;R&sup2;<sub>Time</sub> = 0.896 (95% CI [0.078, 0.923], v<sub>T</sub> = &minus;20.49 mm/yr) while hydrostatic variance is 0.005, even as reservoir area drops by more than 50%. On healthy Shardara and Karatomar, &Delta;R&sup2;<sub>Time</sub> is 0.000 and 0.008 and hydrostatic confidence intervals overlap their dry-steppe placebos.
+      To avoid lag-selection overfitting on short series, Hydrostatic&ndash;Season&ndash;Time (HST) regression is evaluated at a pre-specified 0-day lag with 400&times; moving-block bootstrap confidence intervals and non-dam dry-steppe placebo controls. On Sardoba&rsquo;s northern embankment (C&ndash;D), irreversible linear creep explains &Delta;R&sup2;<sub>Time</sub> = 0.896 (95% CI [0.078, 0.923], v<sub>T</sub> = &minus;20.49 mm/yr) while hydrostatic variance is 0.005, even as reservoir area drops by more than 50% (western embankment B&ndash;C: &Delta;R&sup2;<sub>Time</sub> = 0.740). On healthy Shardara and Karatomar, &Delta;R&sup2;<sub>Time</sub> is 0.000 and 0.008 and hydrostatic confidence intervals overlap their dry-steppe placebos.
     </p>
     <figure>
       <a href="figures/fig3_4site_timeseries_and_water.png" target="_blank" rel="noopener">
@@ -355,7 +355,7 @@
   <section>
     <h2>3. Along-crest profiles and Sardoba pre-breach benchmark</h2>
     <p>
-      Comparing 1D and 2D detectors on the strictly identical dual-orbit intersection mask (<code>DESC_COMMON_MASK</code>: 94 dry breach-wall pixels vs 9,637 background pixels = 15.4 km&sup2;, 1.0% positive) separates the effect of phase-closure QC from 2D geometry. Strict phase-closure masking drives the main false-alarm reduction (Raw MintPy false-alarm area at 50% recall drops from 1.17 to 0.32 km&sup2;). On identical pixels, 2D Vertical &minus;Up reaches ROC-AUC 0.972 and 94.7% recall at 5% FAR. Strictly causal CUSUM reaches ROC-AUC 0.970 with the highest recall at 1% FAR (14.9%) and flags the breach wall 13.5 months before collapse (ROC 0.953, 73.9% recall at 5% FAR), whereas Fukuzono 1/v fails on slow internal-erosion creep (ROC 0.435).
+      Comparing 1D and 2D detectors on the strictly identical dual-orbit intersection mask (<code>DESC_COMMON_MASK</code>: 94 dry northern embankment pixels vs 9,637 background pixels = 15.4 km&sup2;, 1.0% positive) separates the effect of phase-closure QC from 2D geometry. Strict phase-closure masking drives the main false-alarm reduction (Raw MintPy false-alarm area at 50% recall drops from 1.17 to 0.32 km&sup2;). On identical pixels, 2D Vertical &minus;Up reaches ROC-AUC 0.972 and 94.7% recall at 5% FAR. Strictly causal CUSUM reaches ROC-AUC 0.970 with the highest recall at 1% FAR (14.9%) and flags the subsiding embankment 13.5 months before collapse (ROC 0.953, 73.9% recall at 5% FAR), whereas Fukuzono 1/v fails on slow secondary-consolidation creep (ROC 0.435).
     </p>
     <div class="table-wrap">
       <table>
@@ -444,6 +444,7 @@
     <h2>5. Deep learning ablations and limitations</h2>
     <ul class="note-list">
       <li><strong>Pixel-level attribution failed cross-region transfer:</strong> A multimodal neural classifier trained on balanced northern and southern external labels achieved only 4.6% recall on blind Sardoba dam pixels. Deterministic physical rules paired with verified GIS footprints (and zero-shot SAM 2 segmentation for scaling) outperformed black-box pixel classification.</li>
+      <li><strong>Spatial resolution limit (40 m HyP3 vs 10 m PS-InSAR):</strong> 40 m multi-looked SBAS resolves dam-scale subsidence on Sardoba&rsquo;s northern (C&ndash;D) and western (B&ndash;C) walls, but cannot resolve the localized ~200 m differential-settlement pocket (G2) at the May 1, 2020 western breach (40.3365&deg;N, 68.4210&deg;E) identified with 5-year 10 m PS-InSAR by Xie et al. (2022). 40 m SBAS is therefore suited to regional Tier-1 screening rather than local crack localization.</li>
       <li><strong>No in-situ ground truth on active Kazakh dams:</strong> Public piezometer, inclinometer, and leveling records are unavailable for Shardara, Aktogay, and SSGPO; satellite InSAR serves as a regional screening layer to prioritize field inspection, not a structural safety certification.</li>
       <li><strong>Provisional NISAR archive length:</strong> Scientific GUNW production spans 5.5 months (Jun&ndash;Dec 2026), suitable for cumulative cross-sensor validation and winter coherence checks rather than multi-year annual rates.</li>
     </ul>

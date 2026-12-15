@@ -22,15 +22,14 @@ from shapely.ops import transform as shp_transform
 CREST_CENTERLINES_WGS84: Dict[str, Dict] = {
     "sardoba_breach_2020": {
         "zone_id": "sardoba_north_dam",
-        "title": "Sardoba Northern Breach Wall (W→E, inside S1 swath)",
+        "title": "Sardoba Northern Embankment (C→D, inside S1 swath)",
         "coords": [
-            (68.4210, 40.3607),
-            (68.4350, 40.3607),
-            (68.4578, 40.3607),
+            (68.4216, 40.3604),
+            (68.4350, 40.3604),
+            (68.4576, 40.3604),
         ],
-        # Approximate PK 6-8 breach section along the straight northern wall
-        "highlight_km": (0.8, 2.2),
-        "highlight_label": "May 1, 2020 breach zone (PK 6-8)",
+        "highlight_km": None,
+        "highlight_label": None,
     },
     "shardara_dam": {
         "zone_id": "shardara_main_dam",
