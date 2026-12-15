@@ -383,8 +383,8 @@ def decompose_2d_up_ew(
     import rioxarray  # noqa: F401
 
     epsg = int(site_cfg["epsg"])
-    # Align DESC onto ASC 16 m grid
-    desc_al = ds_desc.reindex_like(ds_asc, method="nearest", tolerance=20.0)
+    # Align DESC spatial grid (y, x) onto ASC 16 m grid without touching string date coordinate
+    desc_al = ds_desc.reindex(y=ds_asc["y"], x=ds_asc["x"], method="nearest", tolerance=20.0)
 
     v_a = ds_asc["vel_los_mmyr"].values
     v_d = desc_al["vel_los_mmyr"].values
@@ -768,6 +768,11 @@ def main() -> None:
     ds_by_orbit: dict[str, xr.Dataset] = {}
     for orbit, raw_dir in [("ASC", args.asc_dir), ("DESC", args.desc_dir)]:
         if not raw_dir:
+            continue
+        cached_nc = out_dir / f"{args.site}_{orbit}_sbas_{args.downsample_m}m.nc"
+        if cached_nc.exists():
+            print(f"Found cached {orbit} SBAS NetCDF: {cached_nc} (skipping SBAS recompute)")
+            ds_by_orbit[orbit] = xr.open_dataset(cached_nc)
             continue
         zarr_path = find_zarr_dir(Path(raw_dir), hint=orbit)
         print(f"Found {orbit} Zarr: {zarr_path}")
