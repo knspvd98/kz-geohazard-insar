@@ -57,6 +57,7 @@ EPSG = 32642
 BREACH_DATE = "2020-05-01"
 BREACH_LONLAT = (68.4210, 40.3365)
 REF_LONLAT = (68.41625, 40.30225)
+REF_RADIUS_M = 600.0
 BBOX_RESERVOIR_WGS84 = (68.410, 40.270, 68.515, 40.390)
 
 SARDOBA_WAYPOINTS: List[Tuple[str, float, float]] = [
@@ -486,6 +487,30 @@ def fetch_icesat2_sliderule(
         return empty, dict(diagnostics, status="error", error_type=type(exc).__name__)
 
 
+def match_icesat2_to_optical(df_icesat: pd.DataFrame, df_water: pd.DataFrame) -> pd.DataFrame:
+    """Pair ellipsoidal water levels within five days and on the same side of the breach."""
+    laser = df_icesat.copy()
+    optical = df_water.loc[df_water["water_level_m"].notna(), ["date", "water_level_m"]].rename(
+        columns={"date": "optical_date", "water_level_m": "optical_level_m"}
+    )
+    laser["date"] = pd.to_datetime(laser["date"]).astype("datetime64[ns]")
+    laser["icesat2_h_m"] = pd.to_numeric(laser["icesat2_h_m"])
+    optical["optical_date"] = pd.to_datetime(optical["optical_date"]).astype("datetime64[ns]")
+    optical["optical_level_m"] = pd.to_numeric(optical["optical_level_m"])
+    breach = pd.Timestamp(BREACH_DATE)
+    laser["post_breach"] = laser["date"] >= breach
+    optical["post_breach"] = optical["optical_date"] >= breach
+    paired = pd.merge_asof(
+        laser.sort_values("date"), optical.sort_values("optical_date"), by="post_breach",
+        left_on="date", right_on="optical_date", tolerance=pd.Timedelta(days=5), direction="nearest",
+    ).drop(columns="post_breach")
+    paired["optical_offset_days"] = (paired["optical_date"] - paired["date"]).dt.days.astype("Int64")
+    paired["icesat2_minus_optical_m"] = (paired["icesat2_h_m"] - paired["optical_level_m"]).round(3)
+    paired["date"] = paired["date"].dt.strftime("%Y-%m-%d")
+    paired["optical_date"] = paired["optical_date"].dt.strftime("%Y-%m-%d")
+    return paired
+
+
 def fetch_era5_meteorology(
     lat: float = BREACH_LONLAT[1],
     lon: float = BREACH_LONLAT[0],
@@ -520,7 +545,7 @@ def compute_boussinesq_unloading(
     ele_m: np.ndarray,
     xs: np.ndarray,
     ys: np.ndarray,
-    water_mask: np.ndarray,
+    water_mask: Optional[np.ndarray],
     crest_xy: np.ndarray,
     h_pre_m: float,
     h_post_m: float,
@@ -534,10 +559,13 @@ def compute_boussinesq_unloading(
     E_pa = e_gpa * 1e9
     prefactor = (1.0 - nu ** 2) / (math.pi * E_pa)
 
-    # Subsample water pixels by factor 4 (~64 m grid) for fast Green's function integration
+    if water_mask is None or not (np.isfinite(h_pre_m) and np.isfinite(h_post_m) and h_pre_m > h_post_m):
+        return np.full(len(crest_xy), np.nan)
+
+    # Subsample water pixels by factor 4 for fast Green's function integration.
     sub_mask = water_mask[::4, ::4] & np.isfinite(ele_m[::4, ::4])
-    if not sub_mask.any() or h_pre_m <= h_post_m:
-        return np.zeros(len(crest_xy), dtype=np.float64)
+    if not sub_mask.any():
+        return np.full(len(crest_xy), np.nan)
 
     xs_s = xs[::4]
     ys_s = ys[::4]
@@ -563,7 +591,7 @@ def compute_boussinesq_unloading(
 
 def extract_crest_spacetime(
     ds: xr.Dataset,
-    water_mask: np.ndarray,
+    water_mask: Optional[np.ndarray],
     h_pre_m: float,
     h_post_m: float,
     step_m: float = 100.0,
@@ -588,11 +616,30 @@ def extract_crest_spacetime(
     t_yr = dates_to_years(dates)
     pre_mask = np.array([d < BREACH_DATE for d in dates], dtype=bool)
     post_mask = ~pre_mask
+    days_from_breach = dates_to_ord(dates) - datetime.fromisoformat(BREACH_DATE).toordinal()
+    step_pre = (days_from_breach >= -45) & pre_mask
+    step_post = (days_from_breach <= 90) & post_mask
 
     disp_up = ds["disp_up_mm"].values.astype(np.float32)
     disp_ew = ds["disp_ew_mm"].values.astype(np.float32)
     vel_up_grid = ds["vel_up_mmyr"].values.astype(np.float32)
     vel_ew_grid = ds["vel_ew_mmyr"].values.astype(np.float32)
+
+    # Use the same coherent reference pixels for the Up series and elastic predictions.
+    rx, ry = tr(*REF_LONLAT)
+    in_reference = ((xs[None, :] - rx) ** 2 + (ys[:, None] - ry) ** 2) <= REF_RADIUS_M**2
+    ref_mask = in_reference & np.isfinite(vel_up_grid)
+    for key in ("coh_asc", "coh_desc"):
+        if key in ds:
+            ref_mask &= ds[key].values >= 0.45
+    ref_y, ref_x = np.where(ref_mask[::4, ::4])
+    ref_y, ref_x = ref_y * 4, ref_x * 4
+    ref_series = np.zeros(len(dates), dtype=np.float32)
+    if len(ref_x):
+        ref_samples = disp_up[:, ref_y, ref_x]
+        ref_series[:] = np.nan
+        has_reference = np.isfinite(ref_samples).any(axis=1)
+        ref_series[has_reference] = np.nanmedian(ref_samples[has_reference], axis=1)
 
     T, H, W = disp_up.shape
     N = len(dists_m)
@@ -614,6 +661,8 @@ def extract_crest_spacetime(
     cons_r2 = np.full(N, np.nan, dtype=np.float32)
     post_pre_dv = np.full(N, np.nan, dtype=np.float32)
     obs_rebound_mm = np.full(N, np.nan, dtype=np.float32)
+    n_step_pre = np.zeros(N, dtype=int)
+    n_step_post = np.zeros(N, dtype=int)
     crest_xy = np.zeros((N, 2), dtype=np.float64)
 
     for i, s in enumerate(dists_m):
@@ -635,7 +684,7 @@ def extract_crest_spacetime(
         if np.isfinite(ve_patch).any():
             vel_ew_prof[i] = float(np.nanmedian(ve_patch))
 
-        sub_u = disp_up[:, y1:y2, x1:x2][:, in_swath]
+        sub_u = disp_up[:, y1:y2, x1:x2][:, in_swath] - ref_series[:, None]
         sub_e = disp_ew[:, y1:y2, x1:x2][:, in_swath]
         valid_ep_u = np.isfinite(sub_u).any(axis=1)
         if valid_ep_u.any():
@@ -670,21 +719,24 @@ def extract_crest_spacetime(
             except Exception:
                 pass
 
-        ok_pre_late = ok_pre & (t_yr >= t_yr[pre_mask].max() - 1.5)
+        ok_pre_late = ok_pre & (days_from_breach >= -1.5 * 365.25)
         ok_post = post_mask & np.isfinite(hov_up[:, i])
         if ok_pre_late.sum() >= 6 and ok_post.sum() >= 5:
             v_pre_late = float(np.polyfit(t_yr[ok_pre_late], hov_up[ok_pre_late, i], 1)[0])
             v_post = float(np.polyfit(t_yr[ok_post], hov_up[ok_post, i], 1)[0])
             post_pre_dv[i] = v_post - v_pre_late
-            # Observed post-breach residual rebound (May-Dec 2020 minus pre-breach Apr 2020)
-            pre_win = ok_pre & (t_yr >= t_yr[pre_mask].max() - 0.12)
-            post_win = ok_post & (t_yr <= t_yr[pre_mask].max() + 0.25)
-            if pre_win.any() and post_win.any():
-                obs_rebound_mm[i] = float(np.nanmedian(hov_up[post_win, i]) - np.nanmedian(hov_up[pre_win, i]))
+        resid = hov_resid[:, i]
+        pre_win = step_pre & np.isfinite(resid)
+        post_win = step_post & np.isfinite(resid)
+        n_step_pre[i], n_step_post[i] = pre_win.sum(), post_win.sum()
+        if n_step_pre[i] >= 2 and n_step_post[i] >= 2:
+            obs_rebound_mm[i] = np.median(resid[post_win]) - np.median(resid[pre_win])
 
-    mod_rebound_mm = compute_boussinesq_unloading(
-        ds["ele_m"].values, xs, ys, water_mask, crest_xy, h_pre_m=h_pre_m, h_post_m=h_post_m
-    )
+    model_xy = np.vstack([crest_xy, np.column_stack([xs[ref_x], ys[ref_y]])])
+    model = compute_boussinesq_unloading(ds["ele_m"].values, xs, ys, water_mask, model_xy, h_pre_m, h_post_m)
+    mod_rebound_mm = model[:N]
+    ref_rebound_mm = float(np.median(model[N:])) if len(ref_x) else np.nan
+    relative_rebound_mm = mod_rebound_mm - ref_rebound_mm
 
     grad_100m = np.full(N, np.nan, dtype=np.float32)
     t_pre_span = float(t_yr[pre_mask].max() - t_yr[pre_mask].min()) if pre_mask.any() else 5.0
@@ -707,7 +759,10 @@ def extract_crest_spacetime(
             "cons_r2": np.round(cons_r2, 3),
             "post_minus_pre_dv_mmyr": np.round(post_pre_dv, 2),
             "obs_breach_rebound_mm": np.round(obs_rebound_mm, 2),
+            "n_step_pre": n_step_pre,
+            "n_step_post": n_step_post,
             "boussinesq_rebound_mm": np.round(mod_rebound_mm, 2),
+            "boussinesq_relative_rebound_mm": np.round(relative_rebound_mm, 2),
         }
     )
 
@@ -717,6 +772,11 @@ def extract_crest_spacetime(
         "chainage_km": chainage_km,
         "wp_chainage": wp_chainage,
         "breach_km": breach_km,
+        "crest_length_km": total_len / 1000.0,
+        "reference_pixels": len(ref_x),
+        "reference_rebound_mm": ref_rebound_mm,
+        "step_pre_dates": np.asarray(dates)[step_pre].tolist(),
+        "step_post_dates": np.asarray(dates)[step_post].tolist(),
         "hov_up": hov_up,
         "hov_ew": hov_ew,
         "hov_model": hov_model,
@@ -1016,7 +1076,7 @@ def plot_hovmoller_consolidation(crest_data: Dict[str, Any], out_png: Path) -> N
             ax.axvline(wp_ch[lbl], color="#374151", lw=0.6, alpha=0.55)
             ax.text(wp_ch[lbl], dates_dt.max(), f" {lbl}", va="top", fontsize=8.5, fontweight="bold", color="#111827")
     ax.set_ylabel("Date", fontsize=10)
-    ax.set_title("Hovmoller Diagram: Cumulative Vertical Displacement Up(s, t) Along 28.5 km Crest (A -> H)", fontsize=11, fontweight="bold")
+    ax.set_title(f"Cumulative Vertical Displacement Along the {crest_data['crest_length_km']:.1f} km Crest (A -> H)", fontsize=11, fontweight="bold")
     fig.colorbar(im1, ax=ax, pad=0.01).set_label("Disp. [mm]", fontsize=9)
     ax.legend(loc="lower right", fontsize=8.5)
 
@@ -1037,10 +1097,10 @@ def plot_hovmoller_consolidation(crest_data: Dict[str, Any], out_png: Path) -> N
     ax.grid(True, alpha=0.3)
 
     ax2 = ax.twinx()
-    ax2.plot(df_c["chainage_km"], df_c["obs_breach_rebound_mm"], color="#1D4ED8", lw=1.1, alpha=0.75, label="Observed breach rebound [mm]")
-    ax2.plot(df_c["chainage_km"], df_c["boussinesq_rebound_mm"], color="#0F766E", lw=1.6, ls="--", label="Boussinesq elastic unloading [mm]")
+    ax2.plot(df_c["chainage_km"], df_c["obs_breach_rebound_mm"], color="#1D4ED8", lw=1.1, alpha=0.75, label="Detrended InSAR step [mm]")
+    ax2.plot(df_c["chainage_km"], df_c["boussinesq_relative_rebound_mm"], color="#0F766E", lw=1.6, ls="--", label="Reference-relative Boussinesq prediction [mm]")
     ax2.axhline(0.0, color="#6B7280", lw=0.7, ls=":")
-    ax2.set_ylabel("Elastic Unloading Rebound [mm]", color="#0F766E", fontsize=9.5)
+    ax2.set_ylabel("Vertical Step [mm]", color="#0F766E", fontsize=9.5)
 
     h1, l1 = ax.get_legend_handles_labels()
     h2, l2 = ax2.get_legend_handles_labels()
@@ -1236,6 +1296,7 @@ def main() -> None:
     if args.skip_remote:
         print("[Module 2/3] --skip-remote active: skipping STAC, ICESat-2, and Open-Meteo calls.")
         df_water = pd.DataFrame(columns=["date", "sensor", "cloud_pct", "water_area_km2", "valid_cov_frac", "water_level_m", "volume_km3"])
+        opt_mask = None
         water_mask = poly_inner_mask
         df_icesat = pd.DataFrame(columns=["date", "icesat2_h_m", "n_pts", "std_m"])
         icesat2_diagnostics = {"status": "skipped"}
@@ -1267,18 +1328,31 @@ def main() -> None:
             print(f"  [ERA5] Warning: Open-Meteo query failed ({exc}).")
             df_meteo = pd.DataFrame(columns=["date", "temp_c", "precip_mm", "wind_max_ms", "wind_gust_ms", "wind_dir_deg"])
 
-    h_pre = float(df_water[df_water["date"] < BREACH_DATE]["water_level_m"].tail(3).mean()) if not df_water.empty else float(hypso["basin_rim_m"] - 2.0)
-    h_post = float(df_water[df_water["date"] >= BREACH_DATE]["water_level_m"].head(3).mean()) if (not df_water.empty and (df_water["date"] >= BREACH_DATE).any()) else float(hypso["basin_floor_m"] + 4.0)
+    df_icesat = match_icesat2_to_optical(df_icesat, df_water)
+    level_diff = df_icesat["icesat2_minus_optical_m"].dropna()
+    if not df_icesat.empty:
+        print(f"  ICESat-2 / optical level pairs within five days: {len(level_diff)} of {len(df_icesat)}")
+    levels = df_water.dropna(subset=["water_level_m"]).sort_values("date")
+    water_days = (pd.to_datetime(levels["date"]) - pd.Timestamp(BREACH_DATE)).dt.days
+    pre_levels = levels[(water_days >= -90) & (water_days < 0)].tail(3)
+    post_levels = levels[(water_days >= 0) & (water_days <= 90)].head(3)
+    h_pre = float(pre_levels["water_level_m"].mean())
+    h_post = float(post_levels["water_level_m"].mean())
 
-    print("[Module 3] Computing 28.5 km A->H crest consolidation, Hovmoller & Boussinesq unloading...")
-    crest_data = extract_crest_spacetime(ds, water_mask=water_mask, h_pre_m=h_pre, h_post_m=h_post, step_m=100.0, swath_half_m=65.0)
+    print("[Module 3] Computing A->H crest consolidation, Hovmoller & Boussinesq unloading...")
+    crest_data = extract_crest_spacetime(ds, water_mask=opt_mask, h_pre_m=h_pre, h_post_m=h_post, step_m=100.0, swath_half_m=65.0)
     df_crest = crest_data["df_crest"]
+    model_step = df_crest["boussinesq_relative_rebound_mm"].dropna()
+    step_diff = (df_crest["obs_breach_rebound_mm"] - df_crest["boussinesq_relative_rebound_mm"]).dropna()
     max_grad_idx = int(df_crest["grad_mmyr_per_100m"].idxmax()) if df_crest["grad_mmyr_per_100m"].notna().any() else 0
     print(
         f"  Peak differential settlement gradient: {df_crest.loc[max_grad_idx, 'grad_mmyr_per_100m']:.2f} mm/yr per 100 m "
         f"at chainage {df_crest.loc[max_grad_idx, 'chainage_km']:.2f} km (breach G2 at {crest_data['breach_km']:.2f} km)"
     )
-    print(f"  Boussinesq elastic unloading range along crest: {df_crest['boussinesq_rebound_mm'].min():.1f}..{df_crest['boussinesq_rebound_mm'].max():.1f} mm")
+    if model_step.empty:
+        print("  Reference-relative Boussinesq prediction unavailable: missing reference pixels or optical unloading inputs.")
+    else:
+        print(f"  Reference-relative Boussinesq unloading along crest: {model_step.min():.1f}..{model_step.max():.1f} mm")
 
     print("[Module 3] Fitting Hydrostatic-Season-Time (HST) regression at key stations...")
     hst_results: Dict[str, Dict[str, Any]] = {}
@@ -1320,12 +1394,30 @@ def main() -> None:
         "n_optical_water_scenes": int(len(df_water)),
         "n_icesat2_overpasses": int(len(df_icesat)),
         "icesat2_slide_rule": icesat2_diagnostics,
+        "icesat2_optical_comparison": {
+            "n_pairs": len(level_diff),
+            "median_icesat2_minus_optical_m": round(float(level_diff.median()), 3) if len(level_diff) else None,
+            "mae_m": round(float(level_diff.abs().mean()), 3) if len(level_diff) else None,
+        },
         "n_era5_days": int(len(df_meteo)),
         "breach_chainage_km": round(crest_data["breach_km"], 2),
         "peak_grad_mmyr_per_100m": float(df_crest["grad_mmyr_per_100m"].max()) if df_crest["grad_mmyr_per_100m"].notna().any() else None,
         "peak_grad_chainage_km": float(df_crest.loc[max_grad_idx, "chainage_km"]),
         "median_cons_r2": round(float(df_crest["cons_r2"].median()), 3) if df_crest["cons_r2"].notna().any() else None,
-        "boussinesq_rebound_max_mm": round(float(df_crest["boussinesq_rebound_mm"].max()), 2),
+        "boussinesq_rebound_max_mm": float(df_crest["boussinesq_rebound_mm"].max()) if df_crest["boussinesq_rebound_mm"].notna().any() else None,
+        "unloading_comparison": {
+            "insar_pre_dates": crest_data["step_pre_dates"],
+            "insar_post_dates": crest_data["step_post_dates"],
+            "optical_pre_dates": pre_levels["date"].tolist(),
+            "optical_post_dates": post_levels["date"].tolist(),
+            "h_pre_m": round(h_pre, 3) if np.isfinite(h_pre) else None,
+            "h_post_m": round(h_post, 3) if np.isfinite(h_post) else None,
+            "reference_pixels": crest_data["reference_pixels"],
+            "model_reference_uplift_mm": round(crest_data["reference_rebound_mm"], 2) if np.isfinite(crest_data["reference_rebound_mm"]) else None,
+            "n_paired_crest_samples": len(step_diff),
+            "median_insar_minus_model_mm": round(float(step_diff.median()), 2) if len(step_diff) else None,
+            "rmse_mm": round(float(np.sqrt(np.mean(step_diff**2))), 2) if len(step_diff) else None,
+        },
         "slope_stability": {
             "normal_pool_fs": slope_res["case_normal"]["fs"],
             "prebreach_high_pool_seepage_fs": slope_res["case_prebreach"]["fs"],
