@@ -8,7 +8,7 @@
 
 Open-source, reproducible research framework for **satellite-based infrastructure deformation monitoring and geohazard screening** (not a validated failure-prediction system), combining **Sentinel-1 (`ASC + DESC` 2D SBAS)**, **2026 NASA–ISRO NISAR L-band (`GUNW`)**, **NASA `OPERA L4 TROPO`**, **Sentinel-2 10 m multispectral & NDWI water-area time series**, **ERA5 daily air temperature**, and **geotechnical `HST` (`Hydrostatic–Season–Time`) + strictly causal `CUSUM` auditing** across four contrasting dams and tailings storage facilities (TSFs) in Kazakhstan and Central Asia.
 
-> **Project Page:** [knspvd98.github.io/kz-geohazard-insar](https://knspvd98.github.io/kz-geohazard-insar/) (full visual summary + optional interactive InSAR overlay viewer).  
+> **Project Page:** [knspvd98.github.io/kz-geohazard-insar/](https://knspvd98.github.io/kz-geohazard-insar/) (full visual summary + optional interactive InSAR overlay viewer).  
 > **Dependencies:** Core InSAR geomechanics, masked OLS/CUSUM, HST block-bootstrap, and 4-site auditing use NumPy/SciPy only (`torch` is an optional `[dl]` extra in `pyproject.toml`).
 
 ---
@@ -128,7 +128,7 @@ Evaluated strictly on `aoi/sardoba_2020.geojson` on the **identical intersection
 ## 7. Explicit Limitations
 - **In-situ ground truth:** No public piezometer, inclinometer, or leveling records are available for active Kazakh facilities (Shardara, Aktogay, SSGPO); satellite InSAR flags priority targets for field verification.
 - **NISAR mission duration:** Scientific `GUNW` production began in June 2026 (5.5 months provisional `PR` archive as of Dec 2026), suitable for cumulative deformation and winter coherence cal/val rather than annual rates.
-- **Sardoba baseline duration:** Core 2D evaluation covers the final 18 months pre-breach (`2018-11..2020-04`, matching Xiao/Xie 2022 in annual rate: `−23.0 mm/yr × 3 yr ≈ −69 mm` vs ~60 mm reported 3-year total).
+- **Sardoba baseline duration:** Core 2D evaluation covers the final 18 months pre-breach (`2018-11..2020-04`). Our vertical-dominated rate (`−22.98 mm/yr` median, `−28.51 mm/yr` min), small East–West component (`−5.31 mm/yr`), and `±3.82 mm/yr` urban stability floor closely match Xie et al. (2022, *JAG* 111:102849), who reported 5-year (`2015–2020`) secondary-consolidation subsidence averaging `32 mm/yr` (decaying over time), `< 5 mm/yr` East–West motion, `~4.7 cm` local differential settlement near the breach, and `±5 mm/yr` surrounding stability.
 
 ---
 
