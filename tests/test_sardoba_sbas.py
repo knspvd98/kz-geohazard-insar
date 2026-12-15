@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 from run_sbas_2d import _ols_velocity_mmyr, decompose_2d_up_ew, invert_sbas
 from run_stage1_sardoba_geomechanics import BREACH_DATE, fit_hst_station
-from sardoba_west_bank import BANK_CSV, measure_west, opening, west_transects
+from sardoba_west_bank import BANK_CSV, adjacent_cells, measure_west, opening, west_transects
 
 
 def test_sbas_finite_edges_match_individual_least_squares():
@@ -79,7 +79,9 @@ def test_bank_differential_uses_pre_event_dates_only():
                          coh_desc=(("y", "x"), np.ones(u.shape[1:])*.45)),
                     coords=dict(x=x, y=y, date=dates))
     _, paired, result = measure_west(ds, bank, BREACH_DATE)
-    assert len(paired) == 14 and paired.shape[1] == 10
+    assert len(paired) == 14 and paired.filter(like="north_minus_south").shape[1] == 9
+    assert len(result["adjacent_cells"]) == 30
+    assert paired["north_up_mm_coh0.4_offset40_boundary0"].iloc[-1] < -12
     for test in result["comparisons"]:
         if test["min_coherence"] == .4:
             assert test["target_difference_mm"] == -11
@@ -104,3 +106,23 @@ def test_no_desc_interpolation_over_breach(tmp_path):
     ds = decompose_2d_up_ew(asc, desc, {"epsg": 32642}, "sardoba_breach_2020", tmp_path)
     assert list(ds.date.values) == ["2020-04-17", "2020-05-11"]
     assert (tmp_path / "sardoba_breach_2020_sbas_2d_40m.nc").exists()
+
+
+def test_adjacent_cells_sign_coverage_and_boundary():
+    t = np.arange(12.0)
+    along = np.arange(-300, 301, 10)
+    values = t[:, None] * np.where(along < 0, -50., -42.)
+    valid = np.ones_like(along, bool)
+    valid[(along >= -50) & (along < 0)] = False
+    for mask, expected in [(valid, None), (np.ones_like(valid), 72.)]:
+        tests, series = adjacent_cells(values, along, np.full_like(along, 40),
+                                       np.ones(len(along)), mask, t)
+        c = next(z for z in tests if z["boundary_m"] == 0)
+        assert c["change_mm"] == expected
+        if expected is not None:
+            assert c["south_pixels"] == c["north_pixels"] == 15
+            assert c["trend_mmyr"] == 8
+            assert c["south_mmyr"] == -50 and c["north_mmyr"] == -42
+            np.testing.assert_allclose(series["north_up_mm_coh0.4_offset40_boundary0"], -42*t)
+        else:
+            assert c["abs_change_rank"] is None

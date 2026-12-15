@@ -123,6 +123,61 @@ def differential_trend(time, difference, seed=42):
     return round(slope, 4), interval.round(4).tolist()
 
 
+def adjacent_cells(data, along, lateral, cohort, good, time):
+    """Mean Up in two contiguous 150 m by 50 m cells, south then north.
+
+    Xie et al. (2022), Fig. 5, used point targets. These are SBAS pixel
+    centers in local shoreline coordinates, not the authors' exact targets.
+    """
+    tests, series = [], {}
+    dt = time - time.mean()
+    weights = dt / (dt @ dt)
+    centers = np.arange(-1050, 2151, 25)
+    for coh in (0.4, 0.5):
+        for offset in (35, 40, 45):
+            use = (good & (cohort >= coh) & (lateral >= offset - 25)
+                   & (lateral < offset + 25))
+            s = along[use]
+            up = data[:, use].astype(float)
+            local_tests = []
+            changes = np.full(len(centers), np.nan)
+            for i, boundary in enumerate(centers):
+                south = (s >= boundary - 150) & (s < boundary)
+                north = (s >= boundary) & (s < boundary + 150)
+                ns, nn = int(south.sum()), int(north.sum())
+                # Fixed support, with data in every 50 m third of both cells.
+                bins = ((s[south | north] - boundary + 150) // 50).astype(int)
+                supported = np.bincount(bins, minlength=6).min() >= 3
+                if supported:
+                    a = up[:, south].mean(axis=1)
+                    b = up[:, north].mean(axis=1)
+                    delta = b - a
+                    changes[i] = np.median(delta[-3:]) - np.median(delta[:3])
+                if abs(boundary) > 50:
+                    continue
+                test = dict(min_coherence=coh, offset_m=offset, boundary_m=int(boundary),
+                            south_pixels=ns, north_pixels=nn, change_mm=None,
+                            south_mmyr=None, north_mmyr=None, trend_mmyr=None,
+                            trend_ci95_mmyr=None, abs_change_rank=None)
+                if supported:
+                    slope, ci = differential_trend(time, delta)
+                    test.update(change_mm=round(float(changes[i]), 3),
+                                south_mmyr=round(float(weights @ a), 3),
+                                north_mmyr=round(float(weights @ b), 3),
+                                trend_mmyr=slope, trend_ci95_mmyr=ci)
+                    key = f"coh{coh}_offset{offset}_boundary{boundary}"
+                    series["south_up_mm_" + key] = a
+                    series["north_up_mm_" + key] = b
+                local_tests.append(test)
+            for test in local_tests:
+                test["valid_centers"] = int(np.isfinite(changes).sum())
+                if test["change_mm"] is not None:
+                    k = np.searchsorted(centers, test["boundary_m"])
+                    test["abs_change_rank"] = 1 + int((np.abs(changes) > abs(changes[k])).sum())
+            tests.extend(local_tests)
+    return tests, series
+
+
 def measure_west(ds, bank, breach_date):
     """Compare fixed landward strips, keeping post-event imagery out of sampling."""
     from scipy.spatial import cKDTree
@@ -158,10 +213,16 @@ def measure_west(ds, bank, breach_date):
     centers = np.arange(-1150, 2251, 50)
     rows, tests, paired = [], [], {"date": dates}
     late = dates >= "2018-11-01"
+    dry_bank = {}
+    for offset in OFFSETS:
+        values = bank[[f"ndwi_{d}_{offset}" for d in DATES[:3]]].to_numpy()
+        dry_bank[offset] = (values <= 0).sum(axis=1) >= 2
+    dry = np.logical_and.reduce(list(dry_bank.values()))
+    cells, cell_series = adjacent_cells(data, along, lateral, cohort, good & dry[index], time)
+    paired.update(cell_series)
     for coh in (0.4, 0.5):
         for offset in OFFSETS:
-            dry = (bank[[f"ndwi_{d}_{offset}" for d in DATES[:3]]].to_numpy() <= 0).sum(axis=1) >= 2
-            inside = good & dry[index] & (cohort >= coh) & (np.abs(lateral - offset) < 10)
+            inside = good & dry_bank[offset][index] & (cohort >= coh) & (np.abs(lateral - offset) < 10)
             series = np.full((len(centers), len(time)), np.nan)
             counts = []
             for k, center in enumerate(centers):
@@ -211,6 +272,8 @@ def measure_west(ds, bank, breach_date):
         "target_difference_mm": "Change in north minus south Up, median last three minus median first three pre-event epochs",
         "pre_event_dates": len(time), "first_three": dates[:3].tolist(), "last_three": dates[-3:].tolist(),
         "target_distance_m": 0, "post_event_water_interval_m": opening(bank),
+        "adjacent_cells": cells,
+        "cell_method": "Mean Up in adjacent 150 m alongshore by 50 m inland windows. Change is the last minus first three-epoch median of north minus south. Absolute change ranked every 25 m on the west bank.",
         "comparisons": tests,
     }
 
@@ -225,6 +288,15 @@ def run_west(ds, out_dir, breach_date):
     tests = result["comparisons"]
     n = sum(t["target_rank"] is not None for t in tests)
     result["supported_tests"] = n
+    cells = pd.DataFrame(result["adjacent_cells"])
+    cells.to_csv(out_dir / "sardoba_west_cells.csv", index=False)
+    result["supported_cells"] = int(cells.change_mm.notna().sum())
+    print(f"[West bank] Supported cell comparisons: {result['supported_cells']}/{len(cells)}")
+    for c in result["adjacent_cells"]:
+        if c["boundary_m"] == 0 and c["min_coherence"] == 0.4:
+            print(f"  150 x 50 m | inland center {c['offset_m']} m | south {c['south_mmyr']} "
+                  f"north {c['north_mmyr']} mm/yr | difference {c['change_mm']} mm | "
+                  f"rank {c['abs_change_rank']}/{c['valid_centers']}")
     paired.to_csv(out_dir / "sardoba_west_differences.csv", index=False, float_format="%.4f")
     profile.to_csv(out_dir / "sardoba_west_profiles.csv", index=False, float_format="%.4f")
     (out_dir / "sardoba_west_summary.json").write_text(json.dumps(result, indent=2, allow_nan=False) + "\n")
