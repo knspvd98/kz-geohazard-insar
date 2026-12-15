@@ -257,7 +257,7 @@ def run_insar_analysis(
 
     client = Client(n_workers=2, threads_per_worker=2, memory_limit="10GB", silence_logs="CRITICAL")
     try:
-        stack = Stack().load(str(zarr_dir))
+        stack = Stack().load(str(zarr_dir)).chunk2d("8MB")
         burst_keys = sorted(stack.keys())
         multi_burst = len(burst_keys) > 1
         sample_ds = stack[burst_keys[0]]
@@ -273,27 +273,52 @@ def run_insar_analysis(
                 f"  Running ESD burst-to-burst phase alignment "
                 f"(ref idx={align_ref_idx}, date={stack_dates[align_ref_idx]})..."
             )
-            stack = stack.align(ref=align_ref_idx)
+            stack = stack.align(ref=align_ref_idx).chunk2d("8MB")
 
         print("  Computing PS stability index (psfunction)...")
         psf = stack.psfunction().compute()
         psf_da = _merge_batch_to_da(psf, None, multi_burst)
 
-        # Pick adaptive PS threshold so trend2d always has enough stable scatterers
-        ps_thresh = 2.0
-        for cand in (2.0, 1.5, 1.2, 0.9):
+        # Pick adaptive PS threshold so trend2d has dense stable scatterers across every burst
+        ps_thresh = 1.0
+        for cand in (1.5, 1.2, 1.0, 0.85):
             n_ps = int(np.sum(np.isfinite(psf_da.values) & (psf_da.values > cand)))
-            if n_ps >= 500:
+            if n_ps >= 5000:
                 ps_thresh = cand
                 break
-        print(f"  Atmospheric detrending (plane + DEM elevation) using PS > {ps_thresh} (n={n_ps:,} px)...")
-        trend = stack.where(psf > ps_thresh).trend2d(stack.transform()[["ele"]]).compute()
-        stack = stack.detrend2d(trend)
+
+        # Include elevation covariate only where relief is significant (avoids flat-plain collinearity)
+        ele_probe = _merge_batch_to_da(stack.transform()[["ele"]], "ele", multi_burst).values
+        ele_std = float(np.nanstd(ele_probe)) if np.isfinite(ele_probe).any() else 0.0
+        covars = ("northing", "easting", "ele") if ele_std >= 25.0 else ("northing", "easting")
+        print(
+            f"  Atmospheric detrending ({'+'.join(covars)}, ele_std={ele_std:.1f} m) "
+            f"using PS > {ps_thresh} (n={n_ps:,} px)..."
+        )
+        trend = stack.where(psf > ps_thresh).trend2d(*covars).compute()
+
+        # Replace any unresolved NaN date in trend with 0 so no acquisition date is wiped out
+        nan_dates_fixed = 0
+        for bk in list(trend.keys()):
+            tds = trend[bk]
+            changed = False
+            for vname in list(tds.data_vars):
+                arr_v = tds[vname].values
+                if np.issubdtype(arr_v.dtype, np.floating) and np.isnan(arr_v).any():
+                    nan_dates_fixed += int(np.isnan(arr_v).sum())
+                    tds = tds.assign({vname: tds[vname].fillna(0.0)})
+                    changed = True
+            if changed:
+                trend[bk] = tds
+        if nan_dates_fixed > 0:
+            print(f"  Filled {nan_dates_fixed} unresolved trend2d NaN entries with 0.0 to preserve all dates.")
+
+        stack = stack.detrend(trend).chunk2d("8MB")
 
         max_dv = float(orbit_cfg.get("max_dv_mmyr", 100.0))
         print(f"  Running per-pixel complex phase fit1d (max_dv=±{max_dv} mm/yr, step_dv={step_dv})...")
         t_fit = time.perf_counter()
-        model = stack.chunk2d("8MB").fit1d(
+        model = stack.fit1d(
             0.0, max_dh=25.0, max_dv=max_dv, step_dh=8.0, step_dv=step_dv
         ).compute()
         print(f"  fit1d finished in {time.perf_counter() - t_fit:.1f}s")
@@ -400,21 +425,18 @@ def run_insar_analysis(
         vel_rel_da.rio.write_crs(f"EPSG:{epsg}").rio.to_raster(vel_tif, compress="DEFLATE")
         coh_da.rio.write_crs(f"EPSG:{epsg}").rio.to_raster(coh_tif, compress="DEFLATE")
 
-        # Optional: extract compact per-date unwrapped displacement time series on AOI dam pixels
+        # Optional: extract compact per-date unwrapped displacement time series on coherent pixels
         ts_path = None
-        if extract_dam_ts and repo_root is not None:
-            aoi_file = repo_root / site_cfg["aoi_geojson"]
-            if aoi_file.exists():
-                ts_path = _export_dam_timeseries(
-                    stack=stack,
-                    model=model,
-                    multi_burst=multi_burst,
-                    aoi_file=aoi_file,
-                    epsg=epsg,
-                    ref_lonlat=site_cfg["ref_lonlat"],
-                    ref_radius_m=float(site_cfg.get("ref_radius_m", 600.0)),
-                    out_path=out_dir / f"{prefix}_dam_ts.nc",
-                )
+        if extract_dam_ts:
+            ts_path = _export_coherent_timeseries(
+                stack=stack,
+                model=model,
+                coh_da=coh_da,
+                epsg=epsg,
+                ref_lonlat=site_cfg["ref_lonlat"],
+                ref_radius_m=float(site_cfg.get("ref_radius_m", 600.0)),
+                out_path=out_dir / f"{prefix}_coherent_ts.nc",
+            )
 
         # Diagnostic summary stats & PNG preview
         good = np.isfinite(vel_rel_da.values) & (coh_da.values >= 0.55)
@@ -475,72 +497,56 @@ def run_insar_analysis(
         client.close()
 
 
-def _export_dam_timeseries(
+def _export_coherent_timeseries(
     stack: Any,
     model: Any,
-    multi_burst: bool,
-    aoi_file: Path,
+    coh_da: xr.DataArray,
     epsg: int,
     ref_lonlat: list[float],
     ref_radius_m: float,
     out_path: Path,
+    coh_min: float = 0.60,
+    max_points: int = 120_000,
 ) -> Path | None:
-    """Export per-date LOS displacement time series (mix) for dam + reference pixels."""
-    import geopandas as gpd
-    from rasterio.features import rasterize
-    from rasterio.transform import from_bounds
-    from shapely.geometry import Point
+    """Export per-date LOS displacement time series (mix) for all coherent pixels across the scene."""
+    import traceback
 
     try:
-        gdf = gpd.read_file(aoi_file).to_crs(f"EPSG:{epsg}")
-        keep_roles = {"dam_crest", "dam_slope", "dam_toe", "dam_ref", "urban_control"}
-        if "role" in gdf.columns:
-            dam_gdf = gdf[gdf["role"].isin(keep_roles)]
-            if len(dam_gdf) == 0:
-                dam_gdf = gdf
-        else:
-            dam_gdf = gdf
-
-        # Include a buffer around the dam polygons + reference disc
-        tr = pyproj.Transformer.from_crs("EPSG:4326", f"EPSG:{epsg}", always_xy=True)
-        rx, ry = tr.transform(ref_lonlat[0], ref_lonlat[1])
-        ref_geom = Point(rx, ry).buffer(ref_radius_m)
-        geoms = [g.buffer(150.0) for g in dam_gdf.geometry] + [ref_geom]
-
         mix_b = stack.mix(model, ref=0).displacement_los(stack.transform()).multiply(1000.0)
-        ds_mix = (mix_b.dissolve() if multi_burst else mix_b).to_dataset()
-        pol = list(ds_mix.data_vars)[0]
-        da = ds_mix[pol]
+        ds_mix = mix_b.to_dataset(polarization="VV")
+        da = ds_mix["VV"]
 
-        xs = da["x"].values
-        ys = da["y"].values
-        ny, nx = len(ys), len(xs)
-        dx = float(abs(np.median(np.diff(xs))))
-        dy = float(abs(np.median(np.diff(ys))))
-        west, east = float(xs.min() - dx / 2), float(xs.max() + dx / 2)
-        south, north = float(ys.min() - dy / 2), float(ys.max() + dy / 2)
+        coh_aligned = coh_da.reindex_like(da.isel(date=0), method="nearest").values
+        used_coh = coh_min
+        mask = np.isfinite(coh_aligned) & (coh_aligned >= used_coh)
+        # Keep NetCDF size bounded on huge urban scenes by tightening threshold if needed
+        while int(mask.sum()) > max_points and used_coh < 0.85:
+            used_coh = round(used_coh + 0.05, 2)
+            mask = np.isfinite(coh_aligned) & (coh_aligned >= used_coh)
+        if int(mask.sum()) < 500:
+            used_coh = 0.45
+            mask = np.isfinite(coh_aligned) & (coh_aligned >= used_coh)
 
-        # Ensure rasterize matches actual y-order of the DataArray
-        y_ascending = bool(ys[-1] > ys[0])
-        transform = from_bounds(west, south, east, north, nx, ny)
-        mask_north_up = rasterize(
-            [(g, 1) for g in geoms],
-            out_shape=(ny, nx),
-            transform=transform,
-            fill=0,
-            dtype=np.uint8,
-        ).astype(bool)
-        mask = mask_north_up[::-1, :] if y_ascending else mask_north_up
-
-        # Extract sparse (point, date) table to keep the NetCDF compact
         iy, ix = np.where(mask)
         if len(iy) == 0:
             return None
-        print(f"  Extracting per-date mix() time series for {len(iy):,} dam+ref pixels...")
-        arr = da.compute().values  # (date, y, x)
-        pts = arr[:, iy, ix].astype(np.float32)
+        print(
+            f"  Extracting per-date mix() time series for {len(iy):,} pixels "
+            f"(coherence >= {used_coh:.2f})..."
+        )
 
-        # Reference each date to median of reference disc pixels
+        xs = da["x"].values
+        ys = da["y"].values
+        tr = pyproj.Transformer.from_crs("EPSG:4326", f"EPSG:{epsg}", always_xy=True)
+        rx, ry = tr.transform(ref_lonlat[0], ref_lonlat[1])
+
+        # Compute date-by-date to keep peak RAM low even for 180-date stacks
+        n_dates = da.sizes["date"]
+        pts = np.empty((n_dates, len(iy)), dtype=np.float32)
+        for t_idx in range(n_dates):
+            plane = da.isel(date=t_idx).compute().values
+            pts[t_idx, :] = plane[iy, ix].astype(np.float32)
+
         ref_dist2 = (xs[ix] - rx) ** 2 + (ys[iy] - ry) ** 2
         ref_idx = ref_dist2 <= ref_radius_m**2
         if int(ref_idx.sum()) >= 10:
@@ -552,9 +558,15 @@ def _export_dam_timeseries(
                 "disp_los_mm": (("date", "point"), pts),
                 "x": (("point",), xs[ix].astype(np.float64)),
                 "y": (("point",), ys[iy].astype(np.float64)),
+                "coherence": (("point",), coh_aligned[iy, ix].astype(np.float32)),
             },
             coords={"date": da["date"].values},
-            attrs={"epsg": epsg, "n_points": int(len(iy)), "ref_points": int(ref_idx.sum())},
+            attrs={
+                "epsg": epsg,
+                "coh_threshold": used_coh,
+                "n_points": int(len(iy)),
+                "ref_points": int(ref_idx.sum()),
+            },
         )
         try:
             ts_ds.to_netcdf(out_path, encoding={"disp_los_mm": {"zlib": True, "complevel": 4}})
@@ -562,7 +574,8 @@ def _export_dam_timeseries(
             ts_ds.to_netcdf(out_path)
         return out_path
     except Exception as exc:
-        print(f"  WARNING: dam time-series export skipped ({exc})")
+        print(f"  WARNING: coherent time-series export skipped ({exc})")
+        traceback.print_exc(limit=3)
         return None
 
 
@@ -585,7 +598,8 @@ def _save_preview_png(
 
     xs = vel_da["x"].values
     ys = vel_da["y"].values
-    vel = np.where(coh_da.values >= 0.45, vel_da.values, np.nan)
+    coh_plot = 0.55 if n_dates < 80 else 0.45
+    vel = np.where(coh_da.values >= coh_plot, vel_da.values, np.nan)
     coh = coh_da.values
 
     # Normalize orientation to south-bottom / north-top for origin='lower'
@@ -598,11 +612,13 @@ def _save_preview_png(
     vlim = 60.0 if "sardoba" in site_cfg.get("aoi_geojson", "") else 35.0
     fig, axes = plt.subplots(1, 3, figsize=(16.5, 5.2), dpi=170)
 
-    # Panel 1: Full-AOI LOS velocity (coh >= 0.45)
+    # Panel 1: Full-AOI LOS velocity
     im0 = axes[0].imshow(
         vel, origin="lower", extent=extent, cmap="RdBu", vmin=-vlim, vmax=vlim, interpolation="nearest"
     )
-    axes[0].set_title(f"{site_cfg['title']} [{orbit}]\nLOS velocity (coh >= 0.45) | n={n_dates}", fontsize=10)
+    axes[0].set_title(
+        f"{site_cfg['title']} [{orbit}]\nLOS velocity (coh >= {coh_plot:.2f}) | n={n_dates}", fontsize=10
+    )
     plt.colorbar(im0, ax=axes[0], shrink=0.82, label="LOS velocity [mm/yr]")
 
     # Panel 2: Model coherence
@@ -657,7 +673,7 @@ def main() -> None:
     ap.add_argument("--zarr-dir", default=None, help="Explicit path to geocoded Zarr store")
     ap.add_argument("--work-dir", default="/tmp/s1_burst_work", help="Ephemeral scratch directory for raw bursts")
     ap.add_argument("--out-dir", default="/kaggle/working/s1_outputs", help="Persistent output directory")
-    ap.add_argument("--download-jobs", type=int, default=4, help="Parallel ASF download threads")
+    ap.add_argument("--download-jobs", type=int, default=8, help="Parallel ASF download threads")
     ap.add_argument("--keep-raw", action="store_true", help="Do not delete raw bursts from work-dir")
     ap.add_argument("--no-dam-ts", action="store_true", help="Skip per-date dam pixel time-series export")
     args = ap.parse_args()
