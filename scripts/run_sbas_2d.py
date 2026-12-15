@@ -165,25 +165,91 @@ def _parse_pair_indices(pair_coord: np.ndarray, dates_str: list[str], fallback_p
     return parsed
 
 
+SBAS_INVERSION = "finite-connected-v1"
+
+
+def invert_sbas(los_pairs, pairs, n_dates, candidates):
+    """Fit finite edges only. Require every epoch to be connected to the first."""
+    from scipy.linalg.lapack import dpbtrf, dpbtrs
+
+    edges = np.asarray(pairs, dtype=int)
+    if edges.shape != (len(los_pairs), 2) or n_dates < 2 or not len(edges):
+        raise ValueError("Expected one pair of date indices per interferogram")
+    i, j = edges.T
+    if (edges.min() < 0 or edges.max() >= n_dates or (i == j).any()
+            or len(np.unique(np.sort(edges, axis=1), axis=0)) != len(edges)):
+        raise ValueError("Invalid or repeated SBAS edges")
+    design = (np.eye(n_dates)[j] - np.eye(n_dates)[i])[:, 1:]
+    if np.linalg.matrix_rank(design) < n_dates - 1:
+        raise ValueError("Disconnected SBAS network")
+    complete_inverse = np.linalg.pinv(design).astype(np.float32)
+    incidence = csr_matrix(design.T)
+    degree = abs(incidence)
+    # A.T W A is the graph Laplacian anchored at date 0. Its bandwidth
+    # is small for short-baseline pairs, even for a six-year series.
+    lo, hi = np.sort(edges, axis=1).T
+    active = lo > 0
+    offset = (hi - lo)[active]
+    col = lo[active] - 1
+    bands = int(offset.max(initial=0)) + 1
+    block = min(16384, max(1, 4_000_000 // (n_dates * bands)))
+    disp = np.full((n_dates, *candidates.shape), np.nan, np.float32)
+    counts = np.zeros(candidates.shape, dtype=np.int32)
+    iy, ix = np.where(candidates)
+    for start in range(0, len(iy), block):
+        y, x = iy[start:start + block], ix[start:start + block]
+        obs = los_pairs[:, y, x]
+        finite = np.isfinite(obs)
+        n = finite.sum(axis=0)
+        counts[y, x] = n
+        full = n == len(edges)
+        if full.any():
+            disp[1:, y[full], x[full]] = complete_inverse @ obs[:, full]
+            disp[0, y[full], x[full]] = 0
+        partial = (~full) & (n >= n_dates - 1)
+        if not partial.any():
+            continue
+        valid = finite[:, partial]
+        # Missing edges contribute to neither side of the normal equations.
+        rhs = incidence @ np.where(valid, obs[:, partial], 0.0)
+        lap = np.zeros((bands, n_dates - 1, valid.shape[1]), order="F")
+        lap[0] = degree @ valid
+        lap[offset, col] = -valid[active].astype(float)
+        for k, (row, pixel) in enumerate(zip(y[partial], x[partial])):
+            factor, info = dpbtrf(lap[:, :, k], lower=1, overwrite_ab=1)
+            # A disconnected component gives a zero pivot (up to roundoff).
+            if info < 0:
+                raise ValueError(f"SBAS Cholesky failed: {info}")
+            if info > 0 or factor[0].min() < 1e-6:
+                continue
+            sol, info = dpbtrs(factor, rhs[:, k:k + 1], lower=1)
+            if info != 0:
+                raise ValueError(f"SBAS solve failed: {info}")
+            disp[0, row, pixel] = 0
+            disp[1:, row, pixel] = sol[:, 0]
+    return disp, counts
+
+
 def _ols_velocity_mmyr(disp_mm: np.ndarray, dates_str: list[str], end_date: str | None = None) -> tuple[np.ndarray, np.ndarray]:
     """Compute linear velocity [mm/yr] and cumulative displacement [mm] up to end_date."""
     t_days = np.array([(np.datetime64(d, "D") - np.datetime64(dates_str[0], "D")).astype(float) for d in dates_str])
+    if len(t_days) < 2 or (np.diff(t_days) <= 0).any():
+        raise ValueError("At least two distinct, chronologically ordered acquisitions are required")
     t_yr = t_days / 365.25
     if end_date:
         keep = np.array([d <= end_date for d in dates_str], dtype=bool)
-        if int(keep.sum()) >= 5:
-            t_yr = t_yr[keep]
-            sub = disp_mm[keep]
-        else:
-            sub = disp_mm
+        if int(keep.sum()) < 2:
+            raise ValueError(f"Insufficient acquisitions through {end_date}")
+        t_yr = t_yr[keep]
+        sub = disp_mm[:len(t_yr)]
     else:
         sub = disp_mm
 
     t_c = t_yr - t_yr.mean()
     denom = float(np.sum(t_c**2))
     # disp_mm shape: (T, Y, X)
-    y_mean = np.nanmean(sub, axis=0)
-    vel = np.nansum(t_c[:, None, None] * (sub - y_mean[None, :, :]), axis=0) / max(denom, 1e-9)
+    # The inversion rejects disconnected pixels for the whole time series.
+    vel = np.einsum("t,tyx->yx", t_c, sub) / denom
     cum = sub[-1] - sub[0]
     return vel.astype(np.float32), cum.astype(np.float32)
 
@@ -315,36 +381,32 @@ def run_orbit_sbas(
         if int(ref_good.sum()) < 15:
             ref_good = ref_mask & np.isfinite(mean_coh)
         ref_pair_med = np.nanmedian(los_pairs[:, ref_good], axis=1)
-        los_pairs = los_pairs - ref_pair_med[:, None, None]
+        los_pairs -= ref_pair_med[:, None, None]
         print(f"  Anchored {los_pairs.shape[0]} unwrapped pairs on {int(ref_good.sum())} reference pixels.")
 
         # SBAS least-squares inversion: solve disp(t) for all dates (t0 = 0)
         parsed_pairs = _parse_pair_indices(los_pair_da["pair"].values, dates_str, pair_indices)
         n_pairs = len(parsed_pairs)
         n_dates = len(dates_str)
-        A = np.zeros((n_pairs, n_dates - 1), dtype=np.float64)
-        for k, (i, j) in enumerate(parsed_pairs):
-            if i > 0:
-                A[k, i - 1] = -1.0
-            if j > 0:
-                A[k, j - 1] = +1.0
-
-        pinv_A = np.linalg.pinv(A).astype(np.float32)  # (T-1, P)
-        ny, nx = los_pairs.shape[1], los_pairs.shape[2]
         valid_px = np.isfinite(mean_coh) & (mean_coh >= 0.22)
-        iy, ix = np.where(valid_px)
-        obs = los_pairs[:, iy, ix]  # (P, N_valid)
-        # Replace isolated NaN pair entries with 0 after mean-zeroing? Better: keep finite-pair pixels
-        obs_clean = np.where(np.isfinite(obs), obs, 0.0)
-        sol = pinv_A @ obs_clean  # (T-1, N_valid)
-
-        disp_mm = np.full((n_dates, ny, nx), np.nan, dtype=np.float32)
-        disp_mm[0, iy, ix] = 0.0
-        disp_mm[1:, iy, ix] = sol
+        disp_mm, counts = invert_sbas(los_pairs, parsed_pairs, n_dates, valid_px)
+        del los_pairs, coh_pairs, los_pair_da, coh_pair_da
+        connected = np.isfinite(disp_mm[0])
+        ref_good &= connected
+        qc = {
+            "candidate_pixels": int(valid_px.sum()),
+            "incomplete_pixels": int((valid_px & (counts < n_pairs)).sum()),
+            "disconnected_pixels": int((valid_px & ~connected).sum()),
+            "connected_pixels": int(connected.sum()),
+            "unreferenced_pairs": int((~np.isfinite(ref_pair_med)).sum()),
+        }
+        print(f"  SBAS finite-edge QC: {json.dumps(qc)}")
+        if not ref_good.any():
+            raise RuntimeError("No connected pixels in the SBAS reference area")
 
         # Re-anchor per-date series to reference village median
         ref_ts = np.nanmedian(disp_mm[:, ref_good], axis=1)
-        disp_mm = disp_mm - ref_ts[:, None, None]
+        disp_mm -= ref_ts[:, None, None]
 
         # Compute velocity up to vel_end_date (for Sardoba: pre-breach <= 2020-04-30)
         vel_los, cum_los = _ols_velocity_mmyr(disp_mm, dates_str, end_date=vel_end_date)
@@ -356,6 +418,8 @@ def run_orbit_sbas(
                 "vel_los_mmyr": (("y", "x"), vel_los),
                 "cum_los_mm": (("y", "x"), cum_los),
                 "mean_coh": (("y", "x"), mean_coh),
+                "n_finite_pairs": (("y", "x"), counts),
+                "connected": (("y", "x"), connected.astype(np.uint8)),
                 "incidence_deg": (("y", "x"), inc_deg.values),
                 "look_az_deg": (("y", "x"), look_deg.values),
                 "ele_m": (("y", "x"), ele_16m.values),
@@ -367,6 +431,9 @@ def run_orbit_sbas(
                 "epsg": epsg,
                 "n_dates": n_dates,
                 "n_pairs": n_pairs,
+                "inversion": SBAS_INVERSION, "downsample_m": downsample_m,
+                "max_days": max_days, "max_bperp": max_bperp, "max_neighbors": max_neighbors,
+                **qc,
                 "vel_end_date": vel_end_date or dates_str[-1],
                 "ref_pixels": int(ref_good.sum()),
                 "runtime_s": round(time.perf_counter() - t0, 1),
@@ -385,7 +452,7 @@ def run_orbit_sbas(
         print(
             f"  Saved {nc_path.name} ({nc_path.stat().st_size / 1024**2:.1f} MB) | "
             f"mean_coh p50={float(np.nanmedian(mean_coh)):.3f} | "
-            f"valid px={len(iy):,} | runtime={time.perf_counter() - t0:.1f}s"
+            f"valid px={connected.sum():,} | runtime={time.perf_counter() - t0:.1f}s"
         )
         return {"nc_path": nc_path, "ds": ds_out}
     finally:
@@ -520,6 +587,14 @@ def decompose_2d_up_ew(
     t_min = max(t_a[0], t_d[0])
     t_max = min(t_a[-1], t_d[-1])
     keep_a = (t_a >= t_min) & (t_a <= t_max)
+    if site_key == "sardoba_breach_2020":
+        # Avoid interpolating a post-breach displacement into April or vice versa.
+        event = np.datetime64("2020-05-01", "D").astype(float)
+        right = np.searchsorted(t_d, t_a).clip(max=len(t_d)-1)
+        left = np.searchsorted(t_d, t_a, side="right").clip(min=1) - 1
+        keep_a &= (t_d[left] >= event) == (t_d[right] >= event)
+    if not keep_a.any():
+        raise ValueError("No overlapping dates suitable for 2D decomposition")
     common_dates = [d for d, k in zip(dates_a, keep_a) if k]
     t_c = t_a[keep_a]
 
@@ -556,10 +631,14 @@ def decompose_2d_up_ew(
             "disp_ew_mm": (("date", "y", "x"), disp_ew),
         },
         coords={"date": common_dates, "y": ds_asc["y"].values, "x": ds_asc["x"].values},
-        attrs={"site": site_key, "epsg": epsg, "coh_min": coh_min, "valid_2d_pixels": int(ok.sum())},
+        attrs={"site": site_key, "epsg": epsg, "coh_min": coh_min, "valid_2d_pixels": int(ok.sum()),
+               "inversion": ds_asc.attrs.get("inversion", "unknown"),
+               "vel_end_asc": ds_asc.attrs["vel_end_date"], "vel_end_desc": ds_desc.attrs["vel_end_date"]},
     )
 
-    nc_2d = out_dir / f"{site_key}_sbas_2d_16m.nc"
+    spacing = int(ds_asc.attrs.get("downsample_m", 16))
+    ds_2d.attrs["downsample_m"] = spacing
+    nc_2d = out_dir / f"{site_key}_sbas_2d_{spacing}m.nc"
     try:
         enc = {k: {"zlib": True, "complevel": 4} for k in ds_2d.data_vars}
         ds_2d.to_netcdf(nc_2d, encoding=enc)
@@ -734,7 +813,7 @@ def make_sbas_2d_figures(
         ax.tick_params(labelsize=8)
         plt.colorbar(im, ax=ax, shrink=0.82, label="mm/yr")
     axes[1, 0].legend(loc="lower right", fontsize=8.5, framealpha=0.9)
-    fig.suptitle(f"{site_cfg['title']} — 16 m SBAS 2D Deformation", fontsize=12.5, y=0.995)
+    fig.suptitle(f"{site_cfg['title']} | {ds_2d.attrs['downsample_m']} m SBAS 2D Deformation", fontsize=12.5, y=0.995)
     plt.tight_layout()
     map_png = out_dir / f"{site_key}_sbas_2d_maps.png"
     fig.savefig(map_png, bbox_inches="tight")
@@ -872,6 +951,12 @@ def main() -> None:
         if cached_nc.exists():
             print(f"Found cached {orbit} SBAS NetCDF: {cached_nc} (skipping SBAS recompute)")
             ds_raw = xr.open_dataset(cached_nc)
+            expected = {"inversion": SBAS_INVERSION, "max_days": args.max_days,
+                        "max_bperp": args.max_bperp, "max_neighbors": args.max_neighbors}
+            if any(ds_raw.attrs.get(k) != v for k, v in expected.items()):
+                raise SystemExit(f"Incompatible SBAS cache {cached_nc}. Use a fresh --out-dir.")
+            if ds_raw.attrs["vel_end_date"] != (vel_end or str(ds_raw.date.values[-1])[:10]):
+                raise SystemExit(f"Different velocity period in {cached_nc}. Use a fresh --out-dir.")
         else:
             zarr_path = find_zarr_dir(Path(raw_dir), hint=orbit)
             print(f"Found {orbit} Zarr: {zarr_path}")
@@ -888,9 +973,17 @@ def main() -> None:
                 vel_end_date=vel_end,
             )
             ds_raw = res["ds"]
+            del res
         ds_by_orbit[orbit] = detrend_sbas_planar_ramp(ds_raw, site_cfg, args.site)
+        del ds_raw
 
     summary: dict[str, Any] = {"site": args.site, "vel_end_date": vel_end, "orbits": list(ds_by_orbit.keys())}
+    summary["inversion"] = SBAS_INVERSION
+    summary["orbit_qc"] = {
+        orbit: {k: int(ds.attrs[k]) for k in ("n_pairs", "candidate_pixels", "incomplete_pixels",
+                                              "disconnected_pixels", "connected_pixels", "unreferenced_pairs")}
+        for orbit, ds in ds_by_orbit.items()
+    }
     if "ASC" in ds_by_orbit and "DESC" in ds_by_orbit:
         ds_2d = decompose_2d_up_ew(
             ds_by_orbit["ASC"], ds_by_orbit["DESC"], site_cfg, args.site, out_dir, coh_min=args.coh_min

@@ -832,11 +832,22 @@ def fit_hst_station(
 ) -> Dict[str, Any]:
     pre_idx = np.array([str(d)[:10] < BREACH_DATE for d in insar_dates], dtype=bool)
     t_in = dates_to_ord(insar_dates)
-    t_w = dates_to_ord(water_dates) if len(water_dates) >= 5 else np.array([])
+    water = np.asarray(water_level_m, dtype=float)
+    t_w = dates_to_ord(water_dates)
+    pre_water = (t_w < datetime.fromisoformat(BREACH_DATE).toordinal()) & np.isfinite(water)
+    t_w, water = t_w[pre_water], water[pre_water]
+    order = np.argsort(t_w)
+    t_w, water = t_w[order], water[order]
     if len(t_w) < 5:
         return {"hst_ok": False}
 
-    ok = pre_idx & np.isfinite(disp_mm) & (t_in >= t_w.min() - 30) & (t_in <= t_w.max() + 30)
+    # Carry the last pre-event observation for up to 30 days. Do not
+    # interpolate across the breach or the long early optical gaps.
+    right = np.searchsorted(t_w, t_in)
+    previous = t_w[np.maximum(right-1, 0)]
+    following = t_w[np.minimum(right, len(t_w)-1)]
+    supported = (following == t_in) | (following - previous <= 60)
+    ok = pre_idx & np.isfinite(disp_mm) & (t_in >= t_w[0]) & (t_in <= t_w[-1] + 30) & supported
     if ok.sum() < 15:
         return {"hst_ok": False}
 
@@ -847,7 +858,7 @@ def fit_hst_station(
     n_obs = len(ti)
 
     X_time = np.column_stack([t_yr, np.log1p(t_yr)])
-    h_raw = np.interp(ti, t_w, np.asarray(water_level_m, dtype=np.float64))
+    h_raw = np.interp(ti, t_w, water)
     h_n = (h_raw - h_raw.mean()) / max(1e-3, h_raw.std())
     X_hydro = np.column_stack([h_n, h_n ** 2])
 
@@ -855,7 +866,10 @@ def fit_hst_station(
     cos_t = np.cos(2.0 * np.pi * t_yr)
     if temp_dates is not None and temp_c is not None and len(temp_dates) >= 30:
         t_tmp = dates_to_ord(temp_dates)
-        tv = np.interp(ti, t_tmp, np.asarray(temp_c, dtype=np.float64))
+        good_t = (t_tmp < datetime.fromisoformat(BREACH_DATE).toordinal()) & np.isfinite(temp_c)
+        if good_t.sum() < 2:
+            return {"hst_ok": False}
+        tv = np.interp(ti, t_tmp[good_t], np.asarray(temp_c, dtype=np.float64)[good_t])
         tn = (tv - tv.mean()) / max(1.0, tv.std())
         X_seas = np.column_stack([tn, sin_t, cos_t])
     else:
@@ -894,13 +908,15 @@ def fit_hst_station(
     return {
         "hst_ok": True,
         "n_epochs": int(n_obs),
+        "last_optical_date": datetime.fromordinal(int(t_w[-1])).date().isoformat(),
+        "n_held_levels": int((ti > t_w[-1]).sum()),
         "r2_total": round(r2_full, 3),
         "delta_r2_time": round(max(0.0, r2_full - r2_nt), 3),
         "delta_r2_hydro": round(max(0.0, r2_full - r2_nh), 3),
         "delta_r2_thermal_seas": round(max(0.0, r2_full - r2_ns), 3),
         "ci95_dr2_time": [round(float(v), 3) for v in np.percentile(b_t, [2.5, 97.5])] if b_t else [None, None],
         "ci95_dr2_hydro": [round(float(v), 3) for v in np.percentile(b_h, [2.5, 97.5])] if b_h else [None, None],
-        "y_pred_pre": (Xf @ b_full).tolist(),
+        "y_pred_pre": (Xf @ b_full + disp_mm[ok][0]).tolist(),
         "ok_indices": np.where(ok)[0].tolist(),
     }
 
@@ -1256,6 +1272,8 @@ def main() -> None:
     parser.add_argument("--out-dir", type=str, default="/kaggle/working/stage1_sardoba_outputs", help="Output directory")
     parser.add_argument("--max-scenes", type=int, default=80, help="Max STAC optical scenes per sensor")
     remote_mode = parser.add_mutually_exclusive_group()
+    remote_mode.add_argument("--rebuild-bank", action="store_true", help="Rebuild the western transects from six Sentinel-2 scenes")
+    remote_mode.add_argument("--west-only", action="store_true", help="Test western bank geometry on an existing 2D NetCDF, offline")
     remote_mode.add_argument("--skip-remote", action="store_true", help="Skip STAC/ERA5/ICESat-2 HTTP queries (offline test)")
     remote_mode.add_argument("--icesat2-only", action="store_true", help="Run the SlideRule query without opening the SBAS NetCDF")
     args = parser.parse_args()
@@ -1263,6 +1281,23 @@ def main() -> None:
     t_start = time.perf_counter()
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
+
+    from sardoba_west_bank import BANK_CSV
+
+    if args.rebuild_bank:
+        from sardoba_west_bank import DATES, build_bank, read_scenes
+
+        x0, y0 = pyproj.Transformer.from_crs(4326, EPSG, always_xy=True).transform(*BREACH_LONLAT)
+        response = _http_json(PC_STAC_SEARCH, payload={
+            "collections": ["sentinel-2-l2a"], "bbox": [68.415, 40.321, 68.426, 40.36],
+            "datetime": f"{DATES[0]}T00:00:00Z/{DATES[-1]}T23:59:59Z", "limit": 100,
+        })
+        by_id = {item["id"]: item for item in response["features"]}
+        metadata = json.loads(BANK_CSV.with_suffix(".json").read_text())
+        items = [by_id[s] for s in metadata["scenes"]]
+        xs, ys, ndwi = read_scenes(items, _sign_pc_href, x0, y0)
+        print(json.dumps(build_bank(items, xs, ys, ndwi, y0, out_dir / BANK_CSV.name), indent=2))
+        return
 
     if args.icesat2_only:
         _, poly_inner = build_reservoir_polygon_utm()
@@ -1284,6 +1319,14 @@ def main() -> None:
     dy = abs(float(np.median(np.diff(ys))))
     dates = [str(d)[:10] for d in ds["date"].values]
     print(f"  Grid: {len(ys)}x{len(xs)} ({dx:.1f}x{dy:.1f} m) | {len(dates)} dates ({dates[0]}..{dates[-1]})")
+
+    from sardoba_west_bank import run_west
+
+    west = run_west(ds, out_dir, BREACH_DATE)
+    if args.west_only:
+        if not west["supported_tests"]:
+            raise SystemExit("No supported west-bank comparison")
+        return
 
     _, poly_inner = build_reservoir_polygon_utm(EPSG, inward_buffer_m=-120.0)
     poly_inner_mask = polygon_mask_on_grid(poly_inner, xs, ys)
@@ -1388,6 +1431,7 @@ def main() -> None:
     summary = {
         "site": SITE_NAME,
         "nc_source": str(nc_path),
+        "west_bank": west,
         "n_dates": len(dates),
         "date_range": [dates[0], dates[-1]],
         "hypsometry": {k: v for k, v in hypso.items() if not isinstance(v, np.ndarray)},
@@ -1415,6 +1459,8 @@ def main() -> None:
             "reference_pixels": crest_data["reference_pixels"],
             "model_reference_uplift_mm": round(crest_data["reference_rebound_mm"], 2) if np.isfinite(crest_data["reference_rebound_mm"]) else None,
             "n_paired_crest_samples": len(step_diff),
+            "zero_step_rmse_mm": round(float(np.sqrt(np.mean(
+                df_crest.loc[step_diff.index, "obs_breach_rebound_mm"]**2))), 2) if len(step_diff) else None,
             "median_insar_minus_model_mm": round(float(step_diff.median()), 2) if len(step_diff) else None,
             "rmse_mm": round(float(np.sqrt(np.mean(step_diff**2))), 2) if len(step_diff) else None,
         },

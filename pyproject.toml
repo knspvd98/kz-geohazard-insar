@@ -28,7 +28,10 @@ dependencies = [
 dl = [
     "torch>=2.2",
 ]
+sbas = ["xarray", "rioxarray", "netCDF4", "dask[distributed]", "insardev", "insardev-pygmtsar", "insardev-toolkit"]
 dev = [
+    "xarray",
+    "rioxarray",
     "pytest>=8.0",
 ]
 

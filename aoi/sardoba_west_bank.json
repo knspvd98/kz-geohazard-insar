@@ -1,0 +1,43 @@
+{
+  "source": "Contains modified Copernicus Sentinel-2 data (2020), Microsoft Planetary Computer",
+  "scenes": [
+    "S2A_MSIL2A_20200229T061801_R034_T42TVK_20200929T033617",
+    "S2B_MSIL2A_20200315T061629_R034_T42TVK_20201010T091027",
+    "S2A_MSIL2A_20200419T061631_R034_T42TVK_20200924T031600",
+    "S2B_MSIL2A_20200504T061629_R034_T42TVK_20200920T121328",
+    "S2B_MSIL2A_20200524T061629_R034_T42TVK_20200919T103547",
+    "S2A_MSIL2A_20200529T061641_R034_T42TVK_20200911T085748"
+  ],
+  "epsg": 32642,
+  "origin_northing_m": 4465267.362037219,
+  "distance": "Metres northward along the pre-event waterline from the configured breach latitude in UTM",
+  "offsets_landward_m": [
+    20,
+    40,
+    60
+  ],
+  "pre_dates": [
+    "2020-02-29",
+    "2020-03-15",
+    "2020-04-19"
+  ],
+  "post_dates": [
+    "2020-05-04",
+    "2020-05-24",
+    "2020-05-29"
+  ],
+  "persistent_water_interval_m": {
+    "-0.1": [
+      -35,
+      135
+    ],
+    "0.0": [
+      -85,
+      135
+    ],
+    "0.1": [
+      -75,
+      135
+    ]
+  }
+}
