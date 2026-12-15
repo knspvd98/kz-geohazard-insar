@@ -26,7 +26,7 @@ from kz_insar.streaming import HTTPRangeFile
 
 
 def test_core_physics_does_not_import_torch():
-    """Pure-physics modules must never pull PyTorch into sys.modules."""
+    """Core analysis modules must not import torch."""
     assert "torch" not in sys.modules or sys.modules["torch"] is None
 
 

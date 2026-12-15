@@ -1,14 +1,7 @@
-"""End-to-end 4-Site Pure-Physics InSAR Audit, Hydro-Elastic Coupling, 300-DPI Figures & Interactive Portal.
+"""Four-site InSAR audit, hydro-elastic coupling, HST regression, and figure generation.
 
-Runs with ZERO Deep Learning and ZERO LLM dependencies on CPU or GPU.
-Auto-discovers the 4 sites (`kostanay_ssgpo_karatomar`, `sardoba_breach_2020`, `aktogay_mine`, `shardara_dam`)
-under given search roots (e.g., `/kaggle/working/kz_data` and `/kaggle/input`).
-
-Outputs (written to `--out-dir`):
-  - `physics_audit_4sites.csv` & `physics_audit_4sites.json`
-  - `sardoba_exact_polygon_benchmark.json` (Pure-Physics vs Raw MintPy on exact GeoJSON dam crest!)
-  - `fig_4site_physics_summary.png` (300 DPI)
-  - `kz_geohazard_portal.html` (Interactive Leaflet portal with Esri World Imagery + CartoDB Positron)
+Auto-discovers the four sites (`kostanay_ssgpo_karatomar`, `sardoba_breach_2020`, `aktogay_mine`,
+`shardara_dam`) under `--roots` and writes CSV/JSON summaries and 300-DPI figures to `--out-dir`.
 """
 
 from __future__ import annotations
@@ -248,7 +241,7 @@ def build_leaflet_portal(
 <html lang="en">
 <head>
 <meta charset="utf-8"/>
-<title>KZ-GeoInSAR — 4-Site Pure-Physics Geohazard Portal</title>
+<title>KZ-GeoInSAR — Geohazard Portal</title>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -262,7 +255,7 @@ def build_leaflet_portal(
 <body>
 <div id="map"></div>
 <div class="panel">
-  <div style="font-weight:700;font-size:14px;margin-bottom:4px;">KZ-GeoInSAR — 4-Site Pure-Physics Audit Portal</div>
+  <div style="font-weight:700;font-size:14px;margin-bottom:4px;">KZ-GeoInSAR — Four-Site Audit Portal</div>
   <div style="font-size:11px;color:#475569;margin-bottom:6px;">Sentinel-1 2D SBAS + OPERA TROPO + LODO/Bootstrap + Sentinel-2 NDWI Hydro-Coupling</div>
   <div>{btn_html}</div>
 </div>
@@ -373,7 +366,7 @@ def main():
         ref_m = urban_m if (urban_m & qc_d).sum() >= 25 else nat_m
         ts_rel, bg_series = subtract_local_background(orb_d["ts_mm"], ref_m, qc_mask=qc_d)
 
-        # Pure-physics vectorized grid fit + strictly causal CUSUM
+        # Masked OLS grid fit + causal CUSUM
         phys = fit_deseasonalized_physics_grid(ts_rel, orb_d["t_yr"])
         cusum_cube, cusum_final = causal_cusum_subsidence(ts_rel, drift_mm=0.25)
 
@@ -582,7 +575,7 @@ def main():
             print(f"  [SHARDARA OPERA vs HEIGHT_CORR] ASC (height_corr): rel={shardara_tropo_ablation['ASC_height_corr']['dam_minus_urb']:+.2f}, std={shardara_tropo_ablation['ASC_height_corr']['dam_spatial_std']:.2f}, steps>4mm={shardara_tropo_ablation['ASC_height_corr']['n_steps_gt4mm']}")
             print(f"                                  DESC(OPERA TROPO): rel={shardara_tropo_ablation['DESC_OPERA_tropo']['dam_minus_urb']:+.2f}, std={shardara_tropo_ablation['DESC_OPERA_tropo']['dam_spatial_std']:.2f}, steps>4mm={shardara_tropo_ablation['DESC_OPERA_tropo']['n_steps_gt4mm']}")
 
-        # Exact-GeoJSON-polygon imbalanced Q1 benchmark on Sardoba (ROC-AUC, PR-AUC, Recall@1%FAR, FAR/km2, Fukuzono 1/v!)
+        # Exact-polygon imbalanced benchmark on Sardoba (ROC-AUC, PR-AUC, Recall@1%/5% FAR, FA area, Fukuzono 1/v)
         if sid == "sardoba_breach_2020":
             for orb_name in ["DESC", "ASC"]:
                 orb_o = orb_d if orb_name == "DESC" else load_mintpy_orbit(sdir, "ASC")
@@ -612,7 +605,7 @@ def main():
                     scores_dict["2D Vertical -Up (ASC+DESC)"] = -vu
 
                 # 1. Evaluate 1D methods on full 1D swath mask
-                print(f"\n  === Q1 IMBALANCED SARDOBA BENCHMARK [{orb_name}_FULL_1D] (dam={m_dam.sum()} px vs bg={m_bg.sum()} px, pos={m_dam.sum()/(m_dam.sum()+m_bg.sum())*100:.1f}%) ===")
+                print(f"\n  === SARDOBA IMBALANCED BENCHMARK [{orb_name}_FULL_1D] (dam={m_dam.sum()} px vs bg={m_bg.sum()} px, pos={m_dam.sum()/(m_dam.sum()+m_bg.sum())*100:.1f}%) ===")
                 sardoba_benchmark[orb_name] = {}
                 for sname, smap in scores_dict.items():
                     if sname.startswith("2D "):

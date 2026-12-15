@@ -1,11 +1,464 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8" />
-  <meta http-equiv="refresh" content="0; url=kz_geohazard_portal.html" />
-  <title>KZ-GeoInSAR Interactive Screening Portal</title>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>KZ-GeoInSAR — Multi-Sensor InSAR Audit of Central Asian Dams &amp; Tailings</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap" rel="stylesheet"/>
+<style>
+  :root {
+    --bg: #fafaf9;
+    --surface: #ffffff;
+    --line: rgba(23, 23, 23, 0.10);
+    --line-strong: rgba(23, 23, 23, 0.22);
+    --ink: #171717;
+    --ink-2: #404040;
+    --ink-3: #737373;
+    --accent: #0f4c81;
+    --serif: "Newsreader", Georgia, serif;
+    --sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 15px;
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .wrap {
+    max-width: 920px;
+    margin: 0 auto;
+    padding: 56px 24px 80px;
+  }
+
+  header {
+    padding-bottom: 32px;
+    border-bottom: 1px solid var(--line-strong);
+  }
+  .meta-top {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--ink-3);
+    margin-bottom: 12px;
+  }
+  h1 {
+    font-family: var(--serif);
+    font-weight: 400;
+    font-size: 38px;
+    line-height: 1.15;
+    letter-spacing: -0.015em;
+    margin: 0 0 16px 0;
+    color: var(--ink);
+  }
+  .lead {
+    font-size: 16px;
+    line-height: 1.6;
+    color: var(--ink-2);
+    max-width: 760px;
+    margin: 0 0 24px 0;
+  }
+  .nav-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    height: 36px;
+    padding: 0 16px;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 500;
+    text-decoration: none;
+    border: 1px solid var(--line-strong);
+    color: var(--ink);
+    background: var(--surface);
+    transition: background-color 150ms ease, border-color 150ms ease;
+  }
+  .btn:hover {
+    background: #f1f0ec;
+    border-color: var(--ink);
+  }
+  .btn.primary {
+    background: var(--ink);
+    color: #ffffff;
+    border-color: var(--ink);
+  }
+  .btn.primary:hover {
+    background: #303030;
+  }
+
+  section {
+    padding: 40px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  section:last-of-type {
+    border-bottom: none;
+  }
+
+  h2 {
+    font-family: var(--sans);
+    font-size: 18px;
+    font-weight: 500;
+    line-height: 1.3;
+    margin: 0 0 16px 0;
+    color: var(--ink);
+  }
+  p {
+    margin: 0 0 16px 0;
+    color: var(--ink-2);
+  }
+  p:last-child {
+    margin-bottom: 0;
+  }
+
+  .table-wrap {
+    overflow-x: auto;
+    margin: 16px 0 8px;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+    line-height: 1.45;
+  }
+  th {
+    text-align: left;
+    font-weight: 500;
+    color: var(--ink-3);
+    padding: 8px 10px 8px 0;
+    border-bottom: 1px solid var(--line-strong);
+    white-space: nowrap;
+  }
+  td {
+    padding: 10px 10px 10px 0;
+    border-bottom: 1px solid var(--line);
+    color: var(--ink);
+    vertical-align: top;
+  }
+  th.num, td.num {
+    text-align: right;
+    font-family: var(--mono);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  td.muted {
+    color: var(--ink-3);
+  }
+
+  figure {
+    margin: 24px 0 0 0;
+  }
+  figure a {
+    display: block;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--surface);
+  }
+  figure img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  figcaption {
+    margin-top: 10px;
+    font-size: 13px;
+    line-height: 1.55;
+    color: var(--ink-3);
+  }
+  figcaption span {
+    color: var(--ink);
+    font-weight: 500;
+  }
+
+  .note-list {
+    margin: 0;
+    padding-left: 18px;
+    color: var(--ink-2);
+  }
+  .note-list li {
+    margin-bottom: 10px;
+  }
+  .note-list li:last-child {
+    margin-bottom: 0;
+  }
+  code {
+    font-family: var(--mono);
+    font-size: 12.5px;
+    background: #f1f0ec;
+    padding: 1px 5px;
+    border-radius: 4px;
+    color: var(--ink);
+  }
+  pre {
+    margin: 16px 0 0 0;
+    padding: 14px 16px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    overflow-x: auto;
+    font-family: var(--mono);
+    font-size: 12.5px;
+    line-height: 1.55;
+    color: var(--ink);
+  }
+
+  footer {
+    margin-top: 24px;
+    padding-top: 24px;
+    border-top: 1px solid var(--line);
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    font-size: 12.5px;
+    color: var(--ink-3);
+  }
+  footer a {
+    color: var(--ink-2);
+    text-decoration: none;
+  }
+  footer a:hover {
+    color: var(--ink);
+    text-decoration: underline;
+  }
+
+  @media (max-width: 640px) {
+    .wrap { padding: 32px 16px 56px; }
+    h1 { font-size: 28px; }
+  }
+</style>
 </head>
 <body>
-  <p>Redirecting to <a href="kz_geohazard_portal.html">KZ-GeoInSAR Interactive Screening Portal</a>...</p>
+<div class="wrap">
+  <header>
+    <div class="meta-top">KZ-GeoInSAR &middot; Kazakhstan &amp; Central Asia &middot; 2018&ndash;2026</div>
+    <h1>Multi-Sensor InSAR Deformation Audit of Dams and Tailings Facilities in Central Asia</h1>
+    <p class="lead">
+      Reproducible Sentinel-1 2D SBAS, 2026 NASA&ndash;ISRO NISAR L-band, NASA OPERA L4 tropospheric correction, and Sentinel-2 NDWI hydro-elastic screening across four water and mining structures: Sardoba (pre-breach benchmark), Shardara, Aktogay, and Kostanay (SSGPO &amp; Karatomar).
+    </p>
+    <div class="nav-links">
+      <a class="btn primary" href="https://github.com/knspvd98/kz-geohazard-insar" target="_blank" rel="noopener">GitHub repository</a>
+      <a class="btn" href="kz_geohazard_portal.html">Interactive InSAR map</a>
+      <a class="btn" href="https://github.com/knspvd98/kz-geohazard-insar/tree/main/results" target="_blank" rel="noopener">JSON / CSV tables</a>
+    </div>
+  </header>
+
+  <section>
+    <h2>1. Four-site summary</h2>
+    <p>
+      All embankment polygons are one-sided dry buffers digitized on sub-meter Esri imagery so reservoir and tailings-pond water are excluded. Velocities are referenced to local urban or hard-target controls on each scene and evaluated against dual site-specific 2&sigma; noise floors.
+    </p>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Structure</th>
+            <th>Window</th>
+            <th class="num">nTri==0</th>
+            <th class="num">DESC LOS</th>
+            <th class="num">2D Up / EW</th>
+            <th class="num">Max |dV/dS|</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Sardoba North Dam (breach wall)</td>
+            <td class="muted">2018-11..2020-04</td>
+            <td class="num">86.1%</td>
+            <td class="num">&minus;20.09</td>
+            <td class="num">&minus;22.98 / &minus;5.31</td>
+            <td class="num">5.09 mm/yr/100m</td>
+            <td>Silent geotechnical creep</td>
+          </tr>
+          <tr>
+            <td>Shardara Main Dam (5.3 km)</td>
+            <td class="muted">2025-04..2026-12</td>
+            <td class="num">97.3%</td>
+            <td class="num">&minus;0.09</td>
+            <td class="num">+4.41 / &minus;4.66*</td>
+            <td class="num">2.08 mm/yr/100m</td>
+            <td>Stable (&lt; 2&sigma;)</td>
+          </tr>
+          <tr>
+            <td>Aktogay TSF Rockfill Dam</td>
+            <td class="muted">2025-05..2026-12</td>
+            <td class="num">62.1%</td>
+            <td class="num">&minus;6.01</td>
+            <td class="num">&minus;8.47 / +3.76</td>
+            <td class="num">6.66 mm/yr/100m</td>
+            <td>Active tailings consolidation</td>
+          </tr>
+          <tr>
+            <td>Kostanay SSGPO Crest (Cell #1)</td>
+            <td class="muted">2025-04..2026-12</td>
+            <td class="num">92.7%</td>
+            <td class="num">&minus;1.52</td>
+            <td class="num">1D (+ NISAR 2D)</td>
+            <td class="num">3.69 mm/yr/100m</td>
+            <td>Stable (&lt; 2&sigma;)</td>
+          </tr>
+          <tr>
+            <td>Karatomar Reservoir Dam</td>
+            <td class="muted">2025-04..2026-12</td>
+            <td class="num">81.8%</td>
+            <td class="num">+0.02</td>
+            <td class="num">1D (+ NISAR 2D)</td>
+            <td class="num">&mdash;</td>
+            <td>Stable hydro-elastic</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p style="font-size:12.5px; color:var(--ink-3); margin-top:8px;">
+      *On Shardara, native OPERA L4 tropospheric correction on DESC cut velocity noise by 3.7&times; (std 1.42 mm/yr) compared to ASC height correlation (std 5.24 mm/yr, +6.27 mm/yr lake-breeze bias). Along-crest gradient therefore uses DESC OPERA.
+    </p>
+    <figure>
+      <a href="figures/fig1_study_area_s2_context.jpg" target="_blank" rel="noopener">
+        <img src="figures/fig1_study_area_s2_context.jpg" alt="Sentinel-2 10m optical context and digitized polygons across four Central Asian sites" loading="lazy"/>
+      </a>
+      <figcaption><span>Figure 1.</span> 10 m Sentinel-2 optical context and digitized dry-embankment polygons across the four benchmark sites. Panel A shows the post-breach Sardoba Reservoir (May 24, 2020) with the breach gap intersecting the pre-breach northern embankment polygon.</figcaption>
+    </figure>
+    <figure>
+      <a href="figures/fig2_4site_2d_velocity_maps.jpg" target="_blank" rel="noopener">
+        <img src="figures/fig2_4site_2d_velocity_maps.jpg" alt="Spatial deformation velocity maps for Sardoba, Shardara, Aktogay, and Kostanay" loading="lazy"/>
+      </a>
+      <figcaption><span>Figure 2.</span> Local-background-referenced deformation velocity maps (2D Vertical Up-Down for Sardoba, Shardara, and Aktogay; 1D DESC LOS for Kostanay) masked by phase closure and coherence.</figcaption>
+    </figure>
+  </section>
+
+  <section>
+    <h2>2. Time series and fixed-lag HST decomposition</h2>
+    <p>
+      To avoid lag-selection overfitting on short series, Hydrostatic&ndash;Season&ndash;Time (HST) regression is evaluated at a pre-specified 0-day lag with 400&times; moving-block bootstrap confidence intervals and non-dam dry-steppe placebo controls. On Sardoba, irreversible linear creep explains &Delta;R&sup2;<sub>Time</sub> = 0.896 (95% CI [0.078, 0.923], v<sub>T</sub> = &minus;20.49 mm/yr) while hydrostatic variance is 0.005, even as reservoir area drops by more than 50%. On healthy Shardara and Karatomar, &Delta;R&sup2;<sub>Time</sub> is 0.000 and 0.008 and hydrostatic confidence intervals overlap their dry-steppe placebos.
+    </p>
+    <figure>
+      <a href="figures/fig3_4site_timeseries_and_water.png" target="_blank" rel="noopener">
+        <img src="figures/fig3_4site_timeseries_and_water.png" alt="Displacement time series paired with Sentinel-2 NDWI reservoir water area" loading="lazy"/>
+      </a>
+      <figcaption><span>Figure 3.</span> Median local-referenced LOS displacement time series paired with cloud-free Sentinel-2 NDWI reservoir water area (blue curves, right axes).</figcaption>
+    </figure>
+  </section>
+
+  <section>
+    <h2>3. Along-crest profiles and Sardoba pre-breach benchmark</h2>
+    <p>
+      Comparing 1D and 2D detectors on the strictly identical dual-orbit intersection mask (<code>DESC_COMMON_MASK</code>: 94 dry breach-wall pixels vs 9,637 background pixels = 15.4 km&sup2;, 1.0% positive) separates the effect of phase-closure QC from 2D geometry. Strict phase-closure masking drives the main false-alarm reduction (Raw MintPy false-alarm area at 50% recall drops from 1.17 to 0.32 km&sup2;). On identical pixels, 2D Vertical &minus;Up reaches ROC-AUC 0.972 and 94.7% recall at 5% FAR. Strictly causal CUSUM reaches ROC-AUC 0.970 with the highest recall at 1% FAR (14.9%) and flags the breach wall 13.5 months before collapse (ROC 0.953, 73.9% recall at 5% FAR), whereas Fukuzono 1/v fails on slow internal-erosion creep (ROC 0.435).
+    </p>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Detector (identical 15.4 km&sup2; mask)</th>
+            <th class="num">ROC-AUC</th>
+            <th class="num">PR-AUC</th>
+            <th class="num">Rec @ 1% FAR</th>
+            <th class="num">Rec @ 5% FAR</th>
+            <th class="num">FA @ 50% Rec</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>2D Vertical &minus;Up (ASC + DESC)</td>
+            <td class="num">0.972</td>
+            <td class="num">0.165</td>
+            <td class="num">8.5%</td>
+            <td class="num">94.7%</td>
+            <td class="num">0.29 km&sup2;</td>
+          </tr>
+          <tr>
+            <td>Raw MintPy &minus;velocity (1D DESC)</td>
+            <td class="num">0.971</td>
+            <td class="num">0.153</td>
+            <td class="num">10.6%</td>
+            <td class="num">86.2%</td>
+            <td class="num">0.32 km&sup2;</td>
+          </tr>
+          <tr>
+            <td>Physics Persistence &minus;v &middot; R&sup2; (1D DESC)</td>
+            <td class="num">0.970</td>
+            <td class="num">0.153</td>
+            <td class="num">13.8%</td>
+            <td class="num">85.1%</td>
+            <td class="num">0.31 km&sup2;</td>
+          </tr>
+          <tr>
+            <td>Causal CUSUM (zero look-ahead)</td>
+            <td class="num">0.970</td>
+            <td class="num">0.144</td>
+            <td class="num">14.9%</td>
+            <td class="num">85.1%</td>
+            <td class="num">0.38 km&sup2;</td>
+          </tr>
+          <tr>
+            <td>Fukuzono 1/v acceleration</td>
+            <td class="num">0.435</td>
+            <td class="num">0.012</td>
+            <td class="num">3.2%</td>
+            <td class="num">3.2%</td>
+            <td class="num">12.75 km&sup2;</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <figure>
+      <a href="figures/fig4_4site_crest_profiles.png" target="_blank" rel="noopener">
+        <img src="figures/fig4_4site_crest_profiles.png" alt="Along-crest chainage deformation profiles and differential settlement gradients" loading="lazy"/>
+      </a>
+      <figcaption><span>Figure 4.</span> Along-crest chainage deformation profiles (50 m posting) and differential settlement gradients |dV/dS| (mm/yr per 100 m, orange shading) across all four embankments.</figcaption>
+    </figure>
+  </section>
+
+  <section>
+    <h2>4. Early 2026 NISAR L-band validation and cross-sensor 2D</h2>
+    <p>
+      Using HTTP 206 byte-range streaming directly from ASF GUNW archives (Jun&ndash;Dec 2026), we benchmarked early NISAR L-band interferograms against Sentinel-1 C-band on Aktogay and fused Sentinel-1 DESC P166 with NISAR ASC P84 over 1D-only Kostanay. At local 25 km scale, NISAR RAW with quadratic deramping reaches MAE 5.27 mm full-scene, r = +0.746 on active deformation (|S1| &gt; 10 mm), and &minus;2.50 mm over 4 months (r = +0.688 RAW+lin) on the dry TSF rockfill dam, consistent with Sentinel-1&rsquo;s 1.5-year rate (&minus;8.47 mm/yr Up) and outperforming provisional split-spectrum <code>UNW &minus; IPS</code>. Over Kostanay, cross-sensor 2D closes to &minus;0.68 mm Up / &minus;0.95 mm EW on Rudny urban targets while resolving inward pit-wall convergence on Sokolovsky and Sarbaisky open pits through winter snow (L-band coherence 0.722 urban, 0.41&ndash;0.48 tailings).
+    </p>
+    <figure>
+      <a href="figures/fig5_nisar_2d_and_kostanay_cross.jpg" target="_blank" rel="noopener">
+        <img src="figures/fig5_nisar_2d_and_kostanay_cross.jpg" alt="Aktogay 2D NISAR and Kostanay cross-sensor 2D Sentinel-1 plus NISAR decomposition" loading="lazy"/>
+      </a>
+      <figcaption><span>Figure 5.</span> Top: Aktogay NISAR DESC RAW+quad and pure-NISAR 2D Vertical Up-Down (ASC 170 + DESC 135). Bottom: Kostanay cross-sensor 2D (Sentinel-1 DESC P166 + NISAR ASC P84) resolving open-pit vertical settlement and inward horizontal wall convergence.</figcaption>
+    </figure>
+    <figure>
+      <a href="figures/fig6_nisar_ips_calval_aktogay.jpg" target="_blank" rel="noopener">
+        <img src="figures/fig6_nisar_ips_calval_aktogay.jpg" alt="NISAR split-spectrum ionosphere phase screen versus RAW deramped SBAS on Aktogay" loading="lazy"/>
+      </a>
+      <figcaption><span>Figure 6.</span> Comparison of Sentinel-1 SBAS (A), NISAR RAW + linear deramp (B), and provisional UNW &minus; ionospherePhaseScreen + linear deramp (C) on Aktogay, showing the curved edge artifact introduced by provisional split-spectrum IPS at local mine scale.</figcaption>
+    </figure>
+  </section>
+
+  <section>
+    <h2>5. Deep learning ablations and limitations</h2>
+    <ul class="note-list">
+      <li><strong>Pixel-level attribution failed cross-region transfer:</strong> A multimodal neural classifier trained on balanced northern and southern external labels achieved only 4.6% recall on blind Sardoba dam pixels. Deterministic physical rules paired with verified GIS footprints (and zero-shot SAM 2 segmentation for scaling) outperformed black-box pixel classification.</li>
+      <li><strong>No in-situ ground truth on active Kazakh dams:</strong> Public piezometer, inclinometer, and leveling records are unavailable for Shardara, Aktogay, and SSGPO; satellite InSAR serves as a regional screening layer to prioritize field inspection, not a structural safety certification.</li>
+      <li><strong>Provisional NISAR archive length:</strong> Scientific GUNW production spans 5.5 months (Jun&ndash;Dec 2026), suitable for cumulative cross-sensor validation and winter coherence checks rather than multi-year annual rates.</li>
+    </ul>
+    <pre>pytest -v tests/   # 9/9 unit tests (NumPy/SciPy only, no PyTorch required)</pre>
+  </section>
+
+  <footer>
+    <span>KZ-GeoInSAR &middot; Open-source research code &amp; verified tables</span>
+    <span>
+      <a href="https://github.com/knspvd98/kz-geohazard-insar" target="_blank" rel="noopener">GitHub</a>
+      &nbsp;&middot;&nbsp;
+      <a href="kz_geohazard_portal.html">Interactive InSAR Map</a>
+    </span>
+  </footer>
+</div>
 </body>
 </html>

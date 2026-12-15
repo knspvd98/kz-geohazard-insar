@@ -8,8 +8,8 @@
 
 Open-source, reproducible research framework for **satellite-based infrastructure deformation monitoring and geohazard screening** (not a validated failure-prediction system), combining **Sentinel-1 (`ASC + DESC` 2D SBAS)**, **2026 NASA–ISRO NISAR L-band (`GUNW`)**, **NASA `OPERA L4 TROPO`**, **Sentinel-2 10 m multispectral & NDWI water-area time series**, **ERA5 daily air temperature**, and **geotechnical `HST` (`Hydrostatic–Season–Time`) + strictly causal `CUSUM` auditing** across four contrasting dams and tailings storage facilities (TSFs) in Kazakhstan and Central Asia.
 
-> **Pure-Physics Core (Zero PyTorch Required):** All core InSAR geomechanics, masked OLS/CUSUM, HST block-bootstrap, and 4-site auditing run strictly on NumPy/SciPy (`torch` is an optional `[dl]` extra in `pyproject.toml`).  
-> **Live Interactive Screening Map:** [knspvd98.github.io/kz-geohazard-insar](https://knspvd98.github.io/kz-geohazard-insar/) (dark-graphite GIS portal with Esri World Imagery + OpenStreetMap + coherence-masked InSAR velocity overlays).
+> **Project Page:** [knspvd98.github.io/kz-geohazard-insar](https://knspvd98.github.io/kz-geohazard-insar/) (full visual summary + optional interactive InSAR overlay viewer).  
+> **Dependencies:** Core InSAR geomechanics, masked OLS/CUSUM, HST block-bootstrap, and 4-site auditing use NumPy/SciPy only (`torch` is an optional `[dl]` extra in `pyproject.toml`).
 
 ---
 
@@ -91,7 +91,7 @@ Evaluated strictly on `aoi/sardoba_2020.geojson` on the **identical intersection
 
 | Detector (`DESC_COMMON_MASK`, identical `15.4 km²` bg) | ROC-AUC | PR-AUC | Recall @ 1% FAR | Recall @ 5% FAR | FA Area @ 50% Recall |
 |---|---:|---:|---:|---:|---:|
-| **2D Vertical `−Up` (ASC + DESC, Pure Physics)** | **0.972** | **0.165** | 8.5% | **94.7%** | **0.29 / 15.4 km²** |
+| **2D Vertical `−Up` (ASC + DESC)** | **0.972** | **0.165** | 8.5% | **94.7%** | **0.29 / 15.4 km²** |
 | Physics Persistence `−v · R²_deseas` (1D DESC) | 0.970 | 0.153 | 13.8% | 85.1% | 0.31 / 15.4 km² |
 | Raw MintPy `−velocity` (1D DESC) | 0.971 | 0.153 | 10.6% | 86.2% | 0.32 / 15.4 km² |
 | **Strictly Causal `CUSUM` (`drift=0.25 mm/step`, zero look-ahead)** | 0.970 | 0.144 | **14.9%** | 85.1% | 0.38 / 15.4 km² |
@@ -117,11 +117,11 @@ Evaluated strictly on `aoi/sardoba_2020.geojson` on the **identical intersection
 
 ---
 
-## 6. Deep Learning Ablations & Honest Negative Results (`src/kz_insar/models/`)
+## 6. Deep Learning Ablations (`src/kz_insar/models/`)
 
-1. **Module A v2 (`st_anomaly_net.py`):** Modest gain over 1D Raw MintPy (`+0.009` DESC, `+0.027` ASC), but **outperformed by zero-training 2D Vertical `−Up` (`ROC = 0.972`, `Rec@5%FAR = 94.7%`)** and matched by causal `CUSUM` (`ROC = 0.970`).
-2. **Module B v2 (`multimodal_attr.py`) — Negative Result:** Even with non-circular, North+South balanced external labels (`Kostanay + Shardara`), pixel-level multimodal classification failed cross-region transfer on blind Sardoba (**Dam recall `4.6%`**, **Built-up recall `13.6%`**), confirming that GIS footprints + `ESA WorldCover 10m` + physical attribution outperform black-box pixel classifiers.
-3. **Module C v3 (`c_l_fusion.py`):** On Aktogay East–West blind spatial CV, beats Zero and Naive NISAR on `|S1| > 10 mm` on both folds (`MAE −2.9..−3.1 mm`, `r: 0.24–0.38 → 0.36–0.58`), but cannot recover correlation where raw NISAR loses correlation (`Blind West |S1| > 15 mm`, `Naive r = +0.017`) and does not beat Zero on quiet desert (`3.3 mm`).
+1. **Spatio-Temporal Anomaly Network (`st_anomaly_net.py`):** Modest gain over 1D Raw MintPy (`+0.009` DESC, `+0.027` ASC), but **outperformed by 2D Vertical `−Up` (`ROC = 0.972`, `Rec@5%FAR = 94.7%`)** and matched by causal `CUSUM` (`ROC = 0.970`).
+2. **Multimodal Pixel Attribution (`multimodal_attr.py`) — Negative Result:** Even with non-circular, North+South balanced external labels (`Kostanay + Shardara`), pixel-level multimodal classification failed cross-region transfer on blind Sardoba (**Dam recall `4.6%`**, **Built-up recall `13.6%`**), confirming that GIS footprints + `ESA WorldCover 10m` + physical attribution outperform black-box pixel classifiers.
+3. **C/L-Band Fusion U-Net (`c_l_fusion.py`):** On Aktogay East–West blind spatial CV, beats Zero and Naive NISAR on `|S1| > 10 mm` on both folds (`MAE −2.9..−3.1 mm`, `r: 0.24–0.38 → 0.36–0.58`), but cannot recover correlation where raw NISAR loses correlation (`Blind West |S1| > 15 mm`, `Naive r = +0.017`) and does not beat Zero on quiet desert (`3.3 mm`).
 
 ---
 
@@ -153,7 +153,7 @@ kz-geohazard-insar/
 # 0. Run automated unit test suite (pure NumPy/SciPy, zero PyTorch required)
 pytest -v tests/
 
-# 1. Reproduce full 4-site pure-physics audit, Figures 1–4, JSON/CSV tables & Leaflet portal (no NASA auth needed)
+# 1. Reproduce full 4-site audit, Figures 1–4, and JSON/CSV tables (no NASA auth needed)
 python scripts/run_4site_physics_audit.py \
     --roots /path/to/kz_data /path/to/shardara_bundle \
     --out-dir outputs/physics_audit

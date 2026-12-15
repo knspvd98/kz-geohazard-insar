@@ -1,19 +1,17 @@
-"""Pure-Physics & Statistical InSAR Geohazard Suite (Zero Deep Learning, 100% Interpretable).
+"""Time-series kinematics, hydro-elastic coupling, and zone attribution for InSAR stacks.
 
-Implements 3 reviewer-proof physical modules across all 4 Central Asian sites:
-  1. `fit_deseasonalized_physics_grid()` & `causal_cusum_subsidence()`:
-     - Local stable-background subtraction (eliminates residual scene-wide datum/atmosphere drift)
-     - Exact vectorized `[1, t, 0.5*t^2, sin(2pi*t), cos(2pi*t)]` model with F-test p-value for
-       acceleration (mm/yr^2), seasonal amplitude (mm), and de-seasonalized R^2
-     - Strictly causal Page-Hinkley / CUSUM subsidence detector (zero look-ahead) for early warning.
-  2. `build_s2_water_area_series()` & `compute_hydro_elastic_coupling()`:
-     - Sentinel-2 L2A NDWI (> 0.1) reservoir water-area time series via Element84 STAC
-     - Detrended Pearson correlation `r_hydro` separating reversible hydro-elastic breathing
-       from irreversible geotechnical creep / suffosion.
-  3. `attribute_geohazard_zones()`:
-     - Transparent, zero-shortcut physical attribution combining GIS dam polygons,
-       ESA WorldCover 10m, 2D Up-Down vs East-West kinematics, MintPy QC (`tCoh`, `numTri==0`),
-       dual `2sigma` detection limits, and within-scene Sentinel-2 `dRGB/dBSI` z-scores.
+Modules:
+  1. `fit_deseasonalized_physics_grid()` and `causal_cusum_subsidence()`:
+     - Local urban-reference subtraction to remove residual datum/atmospheric drift.
+     - Masked OLS fit `[1, t, 0.5*t^2, sin(2pi*t), cos(2pi*t)]` with F-test p-values for
+       acceleration (mm/yr^2), seasonal amplitude (mm), and de-seasonalized R^2.
+     - Causal Page-Hinkley / CUSUM subsidence detector (no look-ahead).
+  2. `build_s2_water_area_series()` and `compute_hydro_elastic_coupling()`:
+     - Sentinel-2 L2A NDWI (> 0.1) reservoir water-area time series via Element84 STAC.
+     - Detrended Pearson correlation between displacement and water area.
+  3. `classify_physical_regime()`:
+     - Rule-based attribution combining GIS footprints, 2D kinematics, MintPy QC
+       (`tCoh`, `numTri==0`), site 2-sigma noise floors, and Sentinel-2 optical change z-scores.
 """
 
 from __future__ import annotations

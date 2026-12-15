@@ -1,8 +1,8 @@
-"""Q1 Dam Geomechanics Module (Zero Deep Learning):
-  1. Along-Crest Chainage Profiles (`0 -> L` meters) + Differential Settlement Gradient (`dS/dL`, angular distortion)
-  2. Geotechnical HST Model (Hydrostatic-Season-Time) with Hydrostatic Lag `tau` + Open-Meteo ERA5 Air Temperature
-  3. Imbalanced Early-Warning Benchmark (`ROC-AUC`, `PR-AUC`, `Recall @ 1%/5% FAR`, `FAR / km^2`)
-  4. Causal Fukuzono Inverse-Velocity (`1/v`) Precursor Benchmark (Carlà et al., 2019 comparison)
+"""Dam geomechanics and evaluation utilities:
+  1. Along-crest chainage profiles (0 -> L) and differential settlement gradients (|dV/dS|, angular distortion).
+  2. Hydrostatic-Season-Time (HST) regression with ERA5 air temperature and moving-block bootstrap CIs.
+  3. Imbalanced detection metrics (ROC-AUC, PR-AUC, Recall @ 1%/5% FAR, false-alarm area).
+  4. Causal Fukuzono inverse-velocity (1/v) baseline (after Carlà et al., 2019).
 """
 
 from __future__ import annotations
@@ -390,8 +390,8 @@ def evaluate_imbalanced_early_warning(
     scores: np.ndarray,
     pixel_area_km2: float = 0.0016,
 ) -> Dict[str, float]:
-    """Comprehensive Q1 imbalanced evaluation: ROC-AUC, PR-AUC (AP), Recall@1%FAR, Recall@5%FAR,
-    and False Alarm Area (km^2) at 50% Dam Recall."""
+    """Imbalanced detection metrics: ROC-AUC, PR-AUC, Recall @ 1% and 5% FAR,
+    and false-alarm area (km^2) at 50% dam recall."""
     from sklearn.metrics import average_precision_score, roc_auc_score
     ok = np.isfinite(scores)
     yt = y_true[ok].astype(int)
