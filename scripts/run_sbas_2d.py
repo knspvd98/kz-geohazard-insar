@@ -1,0 +1,802 @@
+#!/usr/bin/env python3
+"""
+Short-baseline (SBAS) InSAR and 2D (Vertical / East-West) decomposition
+on pre-geocoded Sentinel-1 burst Zarr stacks (InSAR.dev).
+
+Designed to run directly on saved Kaggle Datasets (no re-downloading):
+  1. Loads ASC and/or DESC Zarr stacks, applies ESD burst alignment and
+     joint-burst planar atmospheric detrending (union=True).
+  2. Builds a connected short-baseline interferogram network (default <=60 d,
+     <=180 m, k=3 nearest neighbors per date, bridging any >60 d gaps).
+  3. Computes Goldstein-filtered 16 m interferograms + coherence and 2D phase
+     unwrapping across merged bursts (union=True).
+  4. Anchors every unwrapped pair to the site's stable reference zone and
+     solves the full nonlinear per-date LOS displacement time series by
+     least squares (handling nonlinear consolidation and post-breach steps).
+  5. When both ASC and DESC are provided, decomposes LOS velocity and
+     time series into 2D Vertical (Up) and East-West (EW) components using
+     exact per-pixel incidence and look-azimuth geometry.
+  6. Exports compact NetCDF/GeoTIFFs, JSON summary, and diagnostic figures
+     (including the full 28.5 km A->H crest profile and B-C breach zoom
+     for Sardoba).
+"""
+from __future__ import annotations
+
+import argparse
+import gc
+import json
+import logging
+import re
+import time
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pyproj
+import xarray as xr
+from scipy.sparse import csr_matrix
+from scipy.sparse.csgraph import connected_components
+
+
+# Sardoba 28.5 km dam crest centerline waypoints (A -> H, WGS84 lon, lat)
+SARDOBA_WAYPOINTS: list[tuple[str, float, float]] = [
+    ("A", 68.4383, 40.2950),
+    ("A1", 68.4383, 40.3142),
+    ("B", 68.4210, 40.3335),
+    ("C", 68.4210, 40.3602),
+    ("D", 68.4622, 40.3602),
+    ("D1", 68.4775, 40.3802),
+    ("E", 68.4885, 40.3802),
+    ("F", 68.5042, 40.3802),
+    ("G", 68.5042, 40.3155),
+    ("G0", 68.4982, 40.3110),
+    ("H", 68.4982, 40.2760),
+]
+
+
+def find_zarr_dir(root: Path, hint: str = "") -> Path:
+    """Locate a .zarr directory inside a Kaggle Dataset mount or output folder."""
+    if root.is_dir() and root.name.endswith(".zarr"):
+        return root
+    cands = sorted(p for p in root.rglob("*.zarr") if p.is_dir())
+    if hint:
+        matched = [p for p in cands if hint.lower() in p.name.lower()]
+        if matched:
+            return matched[0]
+    if not cands:
+        raise FileNotFoundError(f"No .zarr directory found under {root}")
+    return cands[0]
+
+
+def build_connected_short_pairs(
+    dates_str: list[str],
+    bperp: np.ndarray | None,
+    max_days: int = 60,
+    max_bperp: float = 180.0,
+    max_neighbors: int = 3,
+) -> list[list[int]]:
+    """Build a compact, 100%-connected short-baseline index pair list [[i, j], ...]."""
+    n = len(dates_str)
+    dt_days = np.array([np.datetime64(d, "D") for d in dates_str])
+    pairs_set: set[tuple[int, int]] = set()
+
+    for i in range(n):
+        cands: list[tuple[int, int]] = []
+        for j in range(i + 1, n):
+            dd = int((dt_days[j] - dt_days[i]).astype(int))
+            if dd > max_days:
+                break
+            if bperp is not None and np.isfinite(bperp[i]) and np.isfinite(bperp[j]):
+                if abs(float(bperp[j] - bperp[i])) > max_bperp:
+                    continue
+            cands.append((dd, j))
+        for _, j in cands[:max_neighbors]:
+            pairs_set.add((i, j))
+
+    # Ensure every date is connected (bridge any acquisition gap > max_days)
+    def _components(edge_set: set[tuple[int, int]]) -> tuple[int, np.ndarray]:
+        if not edge_set:
+            return n, np.arange(n)
+        rows, cols = zip(*edge_set)
+        mat = csr_matrix((np.ones(len(rows)), (rows, cols)), shape=(n, n))
+        return connected_components(mat, directed=False)
+
+    n_comp, labels = _components(pairs_set)
+    while n_comp > 1:
+        best_edge = None
+        best_dt = 10**9
+        for i in range(n):
+            for j in range(i + 1, n):
+                if labels[i] == labels[j]:
+                    continue
+                dd = int((dt_days[j] - dt_days[i]).astype(int))
+                if dd < best_dt:
+                    best_dt = dd
+                    best_edge = (i, j)
+        if best_edge is None:
+            break
+        pairs_set.add(best_edge)
+        # Add one redundant bridge neighbor if available for closure robustness
+        i0, j0 = best_edge
+        if j0 + 1 < n and labels[j0 + 1] == labels[j0]:
+            pairs_set.add((i0, j0 + 1))
+        n_comp, labels = _components(pairs_set)
+
+    return [[i, j] for (i, j) in sorted(pairs_set)]
+
+
+def _parse_pair_indices(pair_coord: np.ndarray, dates_str: list[str], fallback_pairs: list[list[int]]) -> list[tuple[int, int]]:
+    date_to_idx = {d: idx for idx, d in enumerate(dates_str)}
+    date_compact = {d.replace("-", ""): idx for idx, d in enumerate(dates_str)}
+    parsed: list[tuple[int, int]] = []
+    for raw in pair_coord:
+        s = str(raw)
+        toks = re.findall(r"\d{4}-\d{2}-\d{2}|\d{8}", s)
+        if len(toks) >= 2:
+            t1, t2 = toks[0], toks[1]
+            i = date_to_idx.get(t1, date_compact.get(t1))
+            j = date_to_idx.get(t2, date_compact.get(t2))
+            if i is not None and j is not None:
+                parsed.append((int(i), int(j)))
+                continue
+        return [(int(a), int(b)) for a, b in fallback_pairs]
+    return parsed
+
+
+def _ols_velocity_mmyr(disp_mm: np.ndarray, dates_str: list[str], end_date: str | None = None) -> tuple[np.ndarray, np.ndarray]:
+    """Compute linear velocity [mm/yr] and cumulative displacement [mm] up to end_date."""
+    t_days = np.array([(np.datetime64(d, "D") - np.datetime64(dates_str[0], "D")).astype(float) for d in dates_str])
+    t_yr = t_days / 365.25
+    if end_date:
+        keep = np.array([d <= end_date for d in dates_str], dtype=bool)
+        if int(keep.sum()) >= 5:
+            t_yr = t_yr[keep]
+            sub = disp_mm[keep]
+        else:
+            sub = disp_mm
+    else:
+        sub = disp_mm
+
+    t_c = t_yr - t_yr.mean()
+    denom = float(np.sum(t_c**2))
+    # disp_mm shape: (T, Y, X)
+    y_mean = np.nanmean(sub, axis=0)
+    vel = np.nansum(t_c[:, None, None] * (sub - y_mean[None, :, :]), axis=0) / max(denom, 1e-9)
+    cum = sub[-1] - sub[0]
+    return vel.astype(np.float32), cum.astype(np.float32)
+
+
+def run_orbit_sbas(
+    zarr_dir: Path,
+    site_cfg: dict[str, Any],
+    site_key: str,
+    orbit: str,
+    out_dir: Path,
+    max_days: int = 60,
+    max_bperp: float = 180.0,
+    max_neighbors: int = 3,
+    ifg_wavelength: int = 24,
+    goldstein_wavelength: int = 96,
+    downsample_m: int = 16,
+    vel_end_date: str | None = None,
+) -> dict[str, Any]:
+    """Run full 16 m SBAS inversion on one geocoded Zarr stack."""
+    logging.getLogger("distributed").setLevel(logging.CRITICAL)
+    import rioxarray  # noqa: F401
+    from dask.distributed import Client
+    from insardev import Stack
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    t0 = time.perf_counter()
+
+    client = Client(n_workers=2, threads_per_worker=2, memory_limit="10GB", silence_logs="CRITICAL")
+    try:
+        stack = Stack().load(str(zarr_dir)).chunk2d("8MB")
+        burst_keys = sorted(stack.keys())
+        multi_burst = len(burst_keys) > 1
+        sample_ds = stack[burst_keys[0]]
+        dates_str = [str(d)[:10] for d in sample_ds["date"].values]
+        bperp = sample_ds["BPR"].values if "BPR" in sample_ds else None
+
+        print(
+            f"\n[SBAS {site_key} {orbit}] Loaded {len(burst_keys)} burst(s) | "
+            f"{len(dates_str)} dates ({dates_str[0]}..{dates_str[-1]})"
+        )
+
+        if multi_burst:
+            print("  ESD burst-to-burst phase alignment...")
+            stack = stack.align().chunk2d("8MB")
+
+        print("  PS stability & joint-burst atmospheric detrending (union=True)...")
+        psf = stack.psfunction().compute()
+        ele_da = (stack.transform()[["ele"]].dissolve() if multi_burst else stack.transform()[["ele"]]).to_dataset()["ele"].compute()
+        ele_std = float(np.nanstd(ele_da.values)) if np.isfinite(ele_da.values).any() else 0.0
+        covars = ("northing", "easting", "ele") if ele_std >= 25.0 else ("northing", "easting")
+        trend = stack.where(psf > 1.0).trend2d(stack.transform()[list(covars)], union=True).compute()
+        for bk in list(trend.keys()):
+            tds = trend[bk]
+            for vname in list(tds.data_vars):
+                arr_v = tds[vname].values
+                if np.issubdtype(arr_v.dtype, np.floating) and np.isnan(arr_v).any():
+                    tds = tds.assign({vname: tds[vname].fillna(0.0)})
+            trend[bk] = tds
+        stack = stack.detrend(trend).chunk2d("8MB")
+
+        pair_indices = build_connected_short_pairs(
+            dates_str, bperp, max_days=max_days, max_bperp=max_bperp, max_neighbors=max_neighbors
+        )
+        print(
+            f"  Short-baseline network: {len(pair_indices)} pairs "
+            f"(max_days={max_days}, max_bperp={max_bperp}m, k={max_neighbors})"
+        )
+
+        t_ifg = time.perf_counter()
+        print(
+            f"  Forming Goldstein-filtered interferograms "
+            f"(ifg={ifg_wavelength}m, goldstein={goldstein_wavelength}m, grid={downsample_m}m)..."
+        )
+        intf, corr = (
+            stack.pairs(pair_indices)
+            .interferogram(ifg_wavelength)
+            .goldstein(goldstein_wavelength)
+            .angle()
+            .downsample(downsample_m)
+            .compute()
+        )
+        if multi_burst:
+            intf = intf.dissolve().compute()
+            corr = corr.dissolve().compute()
+        print(f"  Interferograms done in {time.perf_counter() - t_ifg:.1f}s")
+
+        t_unw = time.perf_counter()
+        print("  2D phase unwrapping (union=True)...")
+        phase = stack.unwrap2d(intf, corr, union=True).compute()
+        print(f"  Unwrapping done in {time.perf_counter() - t_unw:.1f}s")
+
+        los_pair_da = phase.displacement_los(stack.transform()).multiply(1000.0).to_dataset()["VV"].compute()
+        coh_pair_da = corr.to_dataset()["VV"].compute()
+
+        # Geometry on exact same downsampled grid
+        inc_da = (
+            stack.incidence().downsample(downsample_m).dissolve().to_dataset()["incidence"].compute()
+            if multi_burst
+            else stack.incidence().downsample(downsample_m).to_dataset()["incidence"].compute()
+        )
+        look_da = (
+            stack.look().downsample(downsample_m).dissolve().to_dataset()["look"].compute()
+            if multi_burst
+            else stack.look().downsample(downsample_m).to_dataset()["look"].compute()
+        )
+        ele_ds = (
+            stack.transform()[["ele"]].downsample(downsample_m).dissolve().to_dataset()["ele"].compute()
+            if multi_burst
+            else stack.transform()[["ele"]].downsample(downsample_m).to_dataset()["ele"].compute()
+        )
+        inc_deg = (inc_da.reindex_like(los_pair_da.isel(pair=0), method="nearest") * (180.0 / np.pi)).astype(np.float32)
+        look_deg = look_da.reindex_like(los_pair_da.isel(pair=0), method="nearest").astype(np.float32)
+        ele_16m = ele_ds.reindex_like(los_pair_da.isel(pair=0), method="nearest").astype(np.float32)
+
+        # Anchor every unwrapped pair to median of stable reference area
+        epsg = int(site_cfg["epsg"])
+        tr = pyproj.Transformer.from_crs("EPSG:4326", f"EPSG:{epsg}", always_xy=True)
+        rx, ry = tr.transform(*site_cfg["ref_lonlat"])
+        xs = los_pair_da["x"].values
+        ys = los_pair_da["y"].values
+        ref_r = float(site_cfg.get("ref_radius_m", 600.0))
+        ref_mask = ((xs[None, :] - rx) ** 2 + (ys[:, None] - ry) ** 2) <= ref_r**2
+
+        los_pairs = los_pair_da.values.astype(np.float32)  # (P, Y, X)
+        coh_pairs = coh_pair_da.reindex_like(los_pair_da, method="nearest").values.astype(np.float32)
+        mean_coh = np.nanmean(coh_pairs, axis=0).astype(np.float32)
+
+        ref_good = ref_mask & (mean_coh >= 0.45)
+        if int(ref_good.sum()) < 15:
+            ref_good = ref_mask & np.isfinite(mean_coh)
+        ref_pair_med = np.nanmedian(los_pairs[:, ref_good], axis=1)
+        los_pairs = los_pairs - ref_pair_med[:, None, None]
+        print(f"  Anchored {los_pairs.shape[0]} unwrapped pairs on {int(ref_good.sum())} reference pixels.")
+
+        # SBAS least-squares inversion: solve disp(t) for all dates (t0 = 0)
+        parsed_pairs = _parse_pair_indices(los_pair_da["pair"].values, dates_str, pair_indices)
+        n_pairs = len(parsed_pairs)
+        n_dates = len(dates_str)
+        A = np.zeros((n_pairs, n_dates - 1), dtype=np.float64)
+        for k, (i, j) in enumerate(parsed_pairs):
+            if i > 0:
+                A[k, i - 1] = -1.0
+            if j > 0:
+                A[k, j - 1] = +1.0
+
+        pinv_A = np.linalg.pinv(A).astype(np.float32)  # (T-1, P)
+        ny, nx = los_pairs.shape[1], los_pairs.shape[2]
+        valid_px = np.isfinite(mean_coh) & (mean_coh >= 0.22)
+        iy, ix = np.where(valid_px)
+        obs = los_pairs[:, iy, ix]  # (P, N_valid)
+        # Replace isolated NaN pair entries with 0 after mean-zeroing? Better: keep finite-pair pixels
+        obs_clean = np.where(np.isfinite(obs), obs, 0.0)
+        sol = pinv_A @ obs_clean  # (T-1, N_valid)
+
+        disp_mm = np.full((n_dates, ny, nx), np.nan, dtype=np.float32)
+        disp_mm[0, iy, ix] = 0.0
+        disp_mm[1:, iy, ix] = sol
+
+        # Re-anchor per-date series to reference village median
+        ref_ts = np.nanmedian(disp_mm[:, ref_good], axis=1)
+        disp_mm = disp_mm - ref_ts[:, None, None]
+
+        # Compute velocity up to vel_end_date (for Sardoba: pre-breach <= 2020-04-30)
+        vel_los, cum_los = _ols_velocity_mmyr(disp_mm, dates_str, end_date=vel_end_date)
+
+        # Save compact NetCDF
+        ds_out = xr.Dataset(
+            {
+                "disp_los_mm": (("date", "y", "x"), disp_mm),
+                "vel_los_mmyr": (("y", "x"), vel_los),
+                "cum_los_mm": (("y", "x"), cum_los),
+                "mean_coh": (("y", "x"), mean_coh),
+                "incidence_deg": (("y", "x"), inc_deg.values),
+                "look_az_deg": (("y", "x"), look_deg.values),
+                "ele_m": (("y", "x"), ele_16m.values),
+            },
+            coords={"date": dates_str, "y": ys, "x": xs},
+            attrs={
+                "site": site_key,
+                "orbit": orbit,
+                "epsg": epsg,
+                "n_dates": n_dates,
+                "n_pairs": n_pairs,
+                "vel_end_date": vel_end_date or dates_str[-1],
+                "ref_pixels": int(ref_good.sum()),
+                "runtime_s": round(time.perf_counter() - t0, 1),
+            },
+        )
+        nc_path = out_dir / f"{site_key}_{orbit}_sbas_{downsample_m}m.nc"
+        try:
+            enc = {k: {"zlib": True, "complevel": 4} for k in ds_out.data_vars}
+            ds_out.to_netcdf(nc_path, encoding=enc)
+        except Exception:
+            ds_out.to_netcdf(nc_path)
+
+        vel_tif = out_dir / f"{site_key}_{orbit}_sbas_vel_los.tif"
+        ds_out["vel_los_mmyr"].rio.write_crs(f"EPSG:{epsg}").rio.to_raster(vel_tif, compress="DEFLATE")
+
+        print(
+            f"  Saved {nc_path.name} ({nc_path.stat().st_size / 1024**2:.1f} MB) | "
+            f"mean_coh p50={float(np.nanmedian(mean_coh)):.3f} | "
+            f"valid px={len(iy):,} | runtime={time.perf_counter() - t0:.1f}s"
+        )
+        return {"nc_path": nc_path, "ds": ds_out}
+    finally:
+        client.close()
+        gc.collect()
+
+
+def decompose_2d_up_ew(
+    ds_asc: xr.Dataset,
+    ds_desc: xr.Dataset,
+    site_cfg: dict[str, Any],
+    site_key: str,
+    out_dir: Path,
+    coh_min: float = 0.35,
+) -> xr.Dataset:
+    """Decompose ASC + DESC SBAS LOS velocity and time series into 2D Up and East-West."""
+    import rioxarray  # noqa: F401
+
+    epsg = int(site_cfg["epsg"])
+    # Align DESC onto ASC 16 m grid
+    desc_al = ds_desc.reindex_like(ds_asc, method="nearest", tolerance=20.0)
+
+    v_a = ds_asc["vel_los_mmyr"].values
+    v_d = desc_al["vel_los_mmyr"].values
+    th_a = np.deg2rad(ds_asc["incidence_deg"].values)
+    th_d = np.deg2rad(desc_al["incidence_deg"].values)
+    az_a = np.deg2rad(ds_asc["look_az_deg"].values)
+    az_d = np.deg2rad(desc_al["look_az_deg"].values)
+
+    # Unit LOS vectors (target -> satellite, +LOS = uplift):
+    # u_U = +cos(theta), u_E = -sin(theta) * sin(look_azimuth_sat_to_target)
+    a11 = np.cos(th_a)
+    a12 = -np.sin(th_a) * np.sin(az_a)
+    a21 = np.cos(th_d)
+    a22 = -np.sin(th_d) * np.sin(az_d)
+
+    det = a11 * a22 - a12 * a21
+    ok = (
+        np.isfinite(v_a)
+        & np.isfinite(v_d)
+        & np.isfinite(det)
+        & (np.abs(det) > 0.1)
+        & (ds_asc["mean_coh"].values >= coh_min)
+        & (desc_al["mean_coh"].values >= coh_min)
+    )
+
+    v_up = np.full_like(v_a, np.nan, dtype=np.float32)
+    v_ew = np.full_like(v_a, np.nan, dtype=np.float32)
+    v_up[ok] = ((a22[ok] * v_a[ok] - a12[ok] * v_d[ok]) / det[ok]).astype(np.float32)
+    v_ew[ok] = ((-a21[ok] * v_a[ok] + a11[ok] * v_d[ok]) / det[ok]).astype(np.float32)
+
+    # Interpolate DESC time series onto ASC dates to get 2D Up(t) and EW(t)
+    dates_a = [str(d)[:10] for d in ds_asc["date"].values]
+    dates_d = [str(d)[:10] for d in ds_desc["date"].values]
+    t_a = np.array([np.datetime64(d, "D").astype(float) for d in dates_a])
+    t_d = np.array([np.datetime64(d, "D").astype(float) for d in dates_d])
+    t_min = max(t_a[0], t_d[0])
+    t_max = min(t_a[-1], t_d[-1])
+    keep_a = (t_a >= t_min) & (t_a <= t_max)
+    common_dates = [d for d, k in zip(dates_a, keep_a) if k]
+    t_c = t_a[keep_a]
+
+    da_a = ds_asc["disp_los_mm"].values[keep_a]  # (T_c, Y, X)
+    da_d_raw = desc_al["disp_los_mm"].values  # (T_d, Y, X)
+    # Linearly interpolate DESC onto common ASC dates for valid pixels only
+    iy, ix = np.where(ok)
+    d_a_pts = da_a[:, iy, ix]
+    d_d_pts = np.empty_like(d_a_pts)
+    for k_pt in range(len(iy)):
+        d_d_pts[:, k_pt] = np.interp(t_c, t_d, da_d_raw[:, iy[k_pt], ix[k_pt]])
+    # Re-zero both at t_c[0]
+    d_a_pts = d_a_pts - d_a_pts[0:1, :]
+    d_d_pts = d_d_pts - d_d_pts[0:1, :]
+
+    up_pts = ((a22[iy, ix][None, :] * d_a_pts - a12[iy, ix][None, :] * d_d_pts) / det[iy, ix][None, :]).astype(np.float32)
+    ew_pts = ((-a21[iy, ix][None, :] * d_a_pts + a11[iy, ix][None, :] * d_d_pts) / det[iy, ix][None, :]).astype(np.float32)
+
+    disp_up = np.full((len(common_dates), v_a.shape[0], v_a.shape[1]), np.nan, dtype=np.float32)
+    disp_ew = np.full_like(disp_up, np.nan)
+    disp_up[:, iy, ix] = up_pts
+    disp_ew[:, iy, ix] = ew_pts
+
+    ds_2d = xr.Dataset(
+        {
+            "vel_up_mmyr": (("y", "x"), v_up),
+            "vel_ew_mmyr": (("y", "x"), v_ew),
+            "vel_asc_mmyr": (("y", "x"), v_a.astype(np.float32)),
+            "vel_desc_mmyr": (("y", "x"), v_d.astype(np.float32)),
+            "coh_asc": (("y", "x"), ds_asc["mean_coh"].values.astype(np.float32)),
+            "coh_desc": (("y", "x"), desc_al["mean_coh"].values.astype(np.float32)),
+            "ele_m": (("y", "x"), ds_asc["ele_m"].values.astype(np.float32)),
+            "disp_up_mm": (("date", "y", "x"), disp_up),
+            "disp_ew_mm": (("date", "y", "x"), disp_ew),
+        },
+        coords={"date": common_dates, "y": ds_asc["y"].values, "x": ds_asc["x"].values},
+        attrs={"site": site_key, "epsg": epsg, "coh_min": coh_min, "valid_2d_pixels": int(ok.sum())},
+    )
+
+    nc_2d = out_dir / f"{site_key}_sbas_2d_16m.nc"
+    try:
+        enc = {k: {"zlib": True, "complevel": 4} for k in ds_2d.data_vars}
+        ds_2d.to_netcdf(nc_2d, encoding=enc)
+    except Exception:
+        ds_2d.to_netcdf(nc_2d)
+
+    ds_2d["vel_up_mmyr"].rio.write_crs(f"EPSG:{epsg}").rio.to_raster(
+        out_dir / f"{site_key}_sbas_vel_up.tif", compress="DEFLATE"
+    )
+    ds_2d["vel_ew_mmyr"].rio.write_crs(f"EPSG:{epsg}").rio.to_raster(
+        out_dir / f"{site_key}_sbas_vel_ew.tif", compress="DEFLATE"
+    )
+    print(f"\n[2D {site_key}] Decomposed {int(ok.sum()):,} pixels -> {nc_2d.name} ({nc_2d.stat().st_size / 1024**2:.1f} MB)")
+    return ds_2d
+
+
+def _sample_polyline_profile(
+    ds_2d: xr.Dataset,
+    waypoints: list[tuple[str, float, float]],
+    epsg: int,
+    step_m: float = 200.0,
+    search_radius_m: float = 120.0,
+) -> dict[str, Any]:
+    """Sample 2D Up/EW velocity, elevation, and time series along a dam centerline."""
+    tr = pyproj.Transformer.from_crs("EPSG:4326", f"EPSG:{epsg}", always_xy=True)
+    pts_utm = [(lbl, *tr.transform(lon, lat)) for lbl, lon, lat in waypoints]
+
+    xs = ds_2d["x"].values
+    ys = ds_2d["y"].values
+    v_up = ds_2d["vel_up_mmyr"].values
+    v_ew = ds_2d["vel_ew_mmyr"].values
+    ele = ds_2d["ele_m"].values
+    d_up = ds_2d["disp_up_mm"].values
+    d_ew = ds_2d["disp_ew_mm"].values
+
+    chain_km: list[float] = []
+    up_med: list[float] = []
+    up_std: list[float] = []
+    ew_med: list[float] = []
+    ew_std: list[float] = []
+    ele_med: list[float] = []
+    x_list: list[float] = []
+    y_list: list[float] = []
+    label_km: dict[str, float] = {}
+    label_ts: dict[str, dict[str, Any]] = {}
+
+    cum_m = 0.0
+    for seg_idx in range(len(pts_utm) - 1):
+        lbl0, x0, y0 = pts_utm[seg_idx]
+        lbl1, x1, y1 = pts_utm[seg_idx + 1]
+        if seg_idx == 0:
+            label_km[lbl0] = 0.0
+        seg_len = float(np.hypot(x1 - x0, y1 - y0))
+        n_steps = max(1, int(round(seg_len / step_m)))
+        for k in range(n_steps + (1 if seg_idx == len(pts_utm) - 2 else 0)):
+            frac = k / n_steps
+            px = x0 + frac * (x1 - x0)
+            py = y0 + frac * (y1 - y0)
+            dist_m = cum_m + frac * seg_len
+
+            ix_sub = np.where(np.abs(xs - px) <= search_radius_m)[0]
+            iy_sub = np.where(np.abs(ys - py) <= search_radius_m)[0]
+            if len(ix_sub) and len(iy_sub):
+                sub_x = xs[ix_sub][None, :]
+                sub_y = ys[iy_sub][:, None]
+                r2 = (sub_x - px) ** 2 + (sub_y - py) ** 2
+                m = r2 <= search_radius_m**2
+                vu = v_up[np.ix_(iy_sub, ix_sub)][m]
+                ve = v_ew[np.ix_(iy_sub, ix_sub)][m]
+                el = ele[np.ix_(iy_sub, ix_sub)][m]
+                vu = vu[np.isfinite(vu)]
+                ve = ve[np.isfinite(ve)]
+                el = el[np.isfinite(el)]
+            else:
+                vu = ve = el = np.array([])
+
+            chain_km.append(dist_m / 1000.0)
+            x_list.append(px)
+            y_list.append(py)
+            up_med.append(float(np.median(vu)) if len(vu) >= 3 else np.nan)
+            up_std.append(float(np.std(vu)) if len(vu) >= 3 else np.nan)
+            ew_med.append(float(np.median(ve)) if len(ve) >= 3 else np.nan)
+            ew_std.append(float(np.std(ve)) if len(ve) >= 3 else np.nan)
+            ele_med.append(float(np.median(el)) if len(el) >= 3 else np.nan)
+
+        cum_m += seg_len
+        label_km[lbl1] = cum_m / 1000.0
+
+    # Extract per-date time series at key named landmarks (A..H + G2 breach)
+    key_pts = [(lbl, x, y) for lbl, x, y in pts_utm if len(lbl) == 1]
+    bx, by = tr.transform(68.4210, 40.3365)
+    key_pts.append(("G2_Breach", bx, by))
+    for lbl, px, py in key_pts:
+        ix_sub = np.where(np.abs(xs - px) <= 150.0)[0]
+        iy_sub = np.where(np.abs(ys - py) <= 150.0)[0]
+        if len(ix_sub) and len(iy_sub):
+            sub_u = d_up[:, iy_sub, :][:, :, ix_sub].reshape(d_up.shape[0], -1)
+            sub_e = d_ew[:, iy_sub, :][:, :, ix_sub].reshape(d_ew.shape[0], -1)
+            sub_vu = v_up[np.ix_(iy_sub, ix_sub)]
+            sub_ve = v_ew[np.ix_(iy_sub, ix_sub)]
+            label_ts[lbl] = {
+                "vel_up_mmyr": round(float(np.nanmedian(sub_vu)), 2) if np.isfinite(sub_vu).any() else None,
+                "vel_ew_mmyr": round(float(np.nanmedian(sub_ve)), 2) if np.isfinite(sub_ve).any() else None,
+                "disp_up_mm": [None if not np.isfinite(v) else round(float(v), 2) for v in np.nanmedian(sub_u, axis=1)],
+                "disp_ew_mm": [None if not np.isfinite(v) else round(float(v), 2) for v in np.nanmedian(sub_e, axis=1)],
+            }
+
+    return {
+        "chain_km": np.array(chain_km),
+        "x": np.array(x_list),
+        "y": np.array(y_list),
+        "up_med": np.array(up_med),
+        "up_std": np.array(up_std),
+        "ew_med": np.array(ew_med),
+        "ew_std": np.array(ew_std),
+        "ele_med": np.array(ele_med),
+        "label_km": label_km,
+        "label_ts": label_ts,
+    }
+
+
+def make_sbas_2d_figures(
+    ds_2d: xr.Dataset,
+    site_cfg: dict[str, Any],
+    site_key: str,
+    out_dir: Path,
+) -> dict[str, Any]:
+    """Generate clean 2D maps, along-crest A->H profile, and 2015-2020 time-series figures."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    import pandas as pd
+
+    epsg = int(site_cfg["epsg"])
+    tr = pyproj.Transformer.from_crs("EPSG:4326", f"EPSG:{epsg}", always_xy=True)
+
+    xs = ds_2d["x"].values
+    ys = ds_2d["y"].values
+    flip = ys[0] > ys[-1]
+    ys_p = ys[::-1] if flip else ys
+    extent = [float(xs[0]), float(xs[-1]), float(ys_p[0]), float(ys_p[-1])]
+
+    def _orient(arr: np.ndarray) -> np.ndarray:
+        return arr[::-1, :] if flip else arr
+
+    v_asc = _orient(np.where(ds_2d["coh_asc"].values >= 0.35, ds_2d["vel_asc_mmyr"].values, np.nan))
+    v_desc = _orient(np.where(ds_2d["coh_desc"].values >= 0.35, ds_2d["vel_desc_mmyr"].values, np.nan))
+    v_up = _orient(ds_2d["vel_up_mmyr"].values)
+    v_ew = _orient(ds_2d["vel_ew_mmyr"].values)
+
+    # 1. 4-panel 2D velocity map
+    fig, axes = plt.subplots(2, 2, figsize=(13.5, 11.5), dpi=180)
+    panels = [
+        (axes[0, 0], v_asc, "Ascending LOS velocity [mm/yr]", 60.0),
+        (axes[0, 1], v_desc, "Descending LOS velocity [mm/yr]", 60.0),
+        (axes[1, 0], v_up, "2D Vertical velocity (Up) [mm/yr]", 70.0),
+        (axes[1, 1], v_ew, "2D East-West velocity (+East) [mm/yr]", 25.0),
+    ]
+    rx, ry = tr.transform(*site_cfg["ref_lonlat"])
+    bx_by = tr.transform(*site_cfg["breach_lonlat"]) if site_cfg.get("breach_lonlat") else None
+
+    for ax, img, title, vlim in panels:
+        im = ax.imshow(img, origin="lower", extent=extent, cmap="RdBu", vmin=-vlim, vmax=vlim, interpolation="nearest")
+        ax.scatter([rx], [ry], marker="s", s=34, facecolors="none", edgecolors="black", lw=1.3, label="Ref")
+        if bx_by:
+            ax.scatter([bx_by[0]], [bx_by[1]], marker="*", s=115, c="yellow", edgecolors="black", lw=0.8, label="Breach")
+        ax.set_title(title, fontsize=10.5)
+        ax.set_aspect("equal")
+        ax.tick_params(labelsize=8)
+        plt.colorbar(im, ax=ax, shrink=0.82, label="mm/yr")
+    axes[1, 0].legend(loc="lower right", fontsize=8.5, framealpha=0.9)
+    fig.suptitle(f"{site_cfg['title']} — 16 m SBAS 2D Deformation", fontsize=12.5, y=0.995)
+    plt.tight_layout()
+    map_png = out_dir / f"{site_key}_sbas_2d_maps.png"
+    fig.savefig(map_png, bbox_inches="tight")
+    plt.close(fig)
+
+    summary: dict[str, Any] = {"map_png": map_png.name}
+
+    # 2. Sardoba-specific A->H along-crest profile & G1-G5 breach zoom + 2015-2020 time series
+    if site_key == "sardoba_breach_2020":
+        prof = _sample_polyline_profile(ds_2d, SARDOBA_WAYPOINTS, epsg=epsg, step_m=200.0, search_radius_m=120.0)
+        b_km = prof["label_km"]["B"]
+        c_km = prof["label_km"]["C"]
+
+        fig, axes = plt.subplots(3, 1, figsize=(13.0, 10.5), dpi=180)
+        # Panel A: Full A->H vertical velocity
+        ax = axes[0]
+        ax.errorbar(
+            prof["chain_km"], prof["up_med"], yerr=prof["up_std"],
+            fmt="-o", ms=3.0, lw=1.1, elinewidth=0.7, capsize=1.5, color="#1f4e79", ecolor="#7fa1c3",
+            label="Vertical velocity (Up)"
+        )
+        ax.axvspan(b_km + 0.15, b_km + 0.55, color="#ff9966", alpha=0.35, label="May 1, 2020 breach (~260 m)")
+        ax.axhline(0, color="#555", lw=0.7, ls="--")
+        for lbl in ["A", "B", "C", "D", "E", "F", "G", "H"]:
+            if lbl in prof["label_km"]:
+                ax.axvline(prof["label_km"][lbl], color="#999", lw=0.6, ls=":")
+                ax.text(prof["label_km"][lbl], 5.0, lbl, ha="center", va="bottom", fontsize=9, fontweight="bold")
+        ax.set_ylabel("Vertical velocity [mm/yr]")
+        ax.set_title("Sardoba Dam Crest 2D Vertical Velocity Profile (A -> H, 2015-2020 pre-breach)", fontsize=11)
+        ax.set_ylim(-85, 15)
+        ax.grid(alpha=0.25)
+        ax.legend(loc="lower left", fontsize=8.5)
+
+        # Panel B: Zoom on Western Breach Wall B->C
+        ax = axes[1]
+        m_bc = (prof["chain_km"] >= b_km - 0.3) & (prof["chain_km"] <= c_km + 0.2)
+        ax.errorbar(
+            prof["chain_km"][m_bc], prof["up_med"][m_bc], yerr=prof["up_std"][m_bc],
+            fmt="-o", ms=4.5, lw=1.3, elinewidth=0.9, capsize=2.0, color="#8b1e3f", ecolor="#c97a90",
+            label="Vertical velocity along B-C"
+        )
+        ax.axvspan(b_km + 0.15, b_km + 0.55, color="#ff9966", alpha=0.35, label="Breach zone (G2-G3)")
+        ax.set_ylabel("Vertical velocity [mm/yr]")
+        ax.set_title("Zoom on Western Embankment Breach Section (B -> C)", fontsize=11)
+        ax.grid(alpha=0.25)
+        ax.legend(loc="lower right", fontsize=8.5)
+
+        # Panel C: Full A->H East-West velocity
+        ax = axes[2]
+        ax.errorbar(
+            prof["chain_km"], prof["ew_med"], yerr=prof["ew_std"],
+            fmt="-o", ms=2.8, lw=1.0, elinewidth=0.7, capsize=1.5, color="#2e6f40", ecolor="#88b896",
+            label="East-West velocity (+East)"
+        )
+        ax.axhline(0, color="#555", lw=0.7, ls="--")
+        ax.set_xlabel("Distance along dam crest [km]")
+        ax.set_ylabel("East-West velocity [mm/yr]")
+        ax.set_ylim(-25, 25)
+        ax.grid(alpha=0.25)
+        ax.legend(loc="upper right", fontsize=8.5)
+
+        plt.tight_layout()
+        prof_png = out_dir / "sardoba_crest_profile_AH_and_BC.png"
+        fig.savefig(prof_png, bbox_inches="tight")
+        plt.close(fig)
+        summary["profile_png"] = prof_png.name
+
+        # 3. Nonlinear 2015-2020 time series at A, B, G2_Breach, C, D, E, F, G, H
+        dates_dt = pd.to_datetime(ds_2d["date"].values)
+        order = ["A", "B", "G2_Breach", "C", "D", "E", "F", "G", "H"]
+        fig, axes = plt.subplots(3, 3, figsize=(14.5, 9.5), dpi=170, sharex=True, sharey=True)
+        for ax, lbl in zip(axes.ravel(), order):
+            rec = prof["label_ts"].get(lbl)
+            if rec:
+                ax.plot(dates_dt, rec["disp_up_mm"], "-o", ms=2.2, lw=1.1, color="#8b1e3f", label="Vertical")
+                ax.plot(dates_dt, rec["disp_ew_mm"], "-s", ms=1.8, lw=0.9, color="#1f6f78", label="East-West")
+                vu = rec["vel_up_mmyr"]
+                ve = rec["vel_ew_mmyr"]
+                ax.set_title(f"{lbl} | Up={vu} | EW={ve} mm/yr", fontsize=9.5)
+            else:
+                ax.set_title(f"{lbl} (no data)", fontsize=9.5)
+            ax.axvline(pd.Timestamp("2020-05-01"), color="black", ls="--", lw=1.0)
+            ax.axhline(0, color="#888", lw=0.6)
+            ax.grid(alpha=0.25)
+        axes[0, 0].legend(loc="lower left", fontsize=8)
+        for ax in axes[-1, :]:
+            ax.tick_params(axis="x", rotation=30, labelsize=8)
+        for ax in axes[:, 0]:
+            ax.set_ylabel("Cumulative disp. [mm]", fontsize=9)
+        fig.suptitle("Sardoba 2D Nonlinear Displacement Time Series (2015-2020, dashed = May 1, 2020 breach)", fontsize=12)
+        plt.tight_layout()
+        ts_png = out_dir / "sardoba_timeseries_AH_and_G2.png"
+        fig.savefig(ts_png, bbox_inches="tight")
+        plt.close(fig)
+        summary["timeseries_png"] = ts_png.name
+        summary["landmarks"] = {
+            k: {"vel_up_mmyr": v["vel_up_mmyr"], "vel_ew_mmyr": v["vel_ew_mmyr"]}
+            for k, v in prof["label_ts"].items()
+        }
+
+    return summary
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description="16 m SBAS and 2D Up/EW processor for saved Zarr stacks")
+    ap.add_argument("--site", required=True, help="Site key in configs/burst_sites.json")
+    ap.add_argument("--asc-dir", default=None, help="Directory containing ASC .zarr stack")
+    ap.add_argument("--desc-dir", default=None, help="Directory containing DESC .zarr stack")
+    ap.add_argument("--config", default=None, help="Path to configs/burst_sites.json")
+    ap.add_argument("--out-dir", default="/kaggle/working/sbas_2d_outputs", help="Output directory")
+    ap.add_argument("--max-days", type=int, default=60, help="Max temporal baseline in days")
+    ap.add_argument("--max-bperp", type=float, default=180.0, help="Max perpendicular baseline in meters")
+    ap.add_argument("--max-neighbors", type=int, default=3, help="Max short-baseline neighbors per date")
+    ap.add_argument("--downsample-m", type=int, default=16, help="Output SBAS grid spacing in meters")
+    ap.add_argument("--vel-end-date", default=None, help="Optional cutoff YYYY-MM-DD for linear rate (e.g. 2020-04-30)")
+    ap.add_argument("--coh-min", type=float, default=0.35, help="Minimum mean coherence for 2D output")
+    args = ap.parse_args()
+
+    repo_root = Path(__file__).resolve().parents[1]
+    cfg_path = Path(args.config) if args.config else repo_root / "configs" / "burst_sites.json"
+    cfg = json.loads(cfg_path.read_text())
+    site_cfg = cfg["sites"][args.site]
+    out_dir = Path(args.out_dir) / args.site
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    vel_end = args.vel_end_date
+    if vel_end is None and args.site == "sardoba_breach_2020":
+        vel_end = "2020-04-30"
+
+    ds_by_orbit: dict[str, xr.Dataset] = {}
+    for orbit, raw_dir in [("ASC", args.asc_dir), ("DESC", args.desc_dir)]:
+        if not raw_dir:
+            continue
+        zarr_path = find_zarr_dir(Path(raw_dir), hint=orbit)
+        print(f"Found {orbit} Zarr: {zarr_path}")
+        res = run_orbit_sbas(
+            zarr_dir=zarr_path,
+            site_cfg=site_cfg,
+            site_key=args.site,
+            orbit=orbit,
+            out_dir=out_dir,
+            max_days=args.max_days,
+            max_bperp=args.max_bperp,
+            max_neighbors=args.max_neighbors,
+            downsample_m=args.downsample_m,
+            vel_end_date=vel_end,
+        )
+        ds_by_orbit[orbit] = res["ds"]
+
+    summary: dict[str, Any] = {"site": args.site, "vel_end_date": vel_end, "orbits": list(ds_by_orbit.keys())}
+    if "ASC" in ds_by_orbit and "DESC" in ds_by_orbit:
+        ds_2d = decompose_2d_up_ew(
+            ds_by_orbit["ASC"], ds_by_orbit["DESC"], site_cfg, args.site, out_dir, coh_min=args.coh_min
+        )
+        fig_summary = make_sbas_2d_figures(ds_2d, site_cfg, args.site, out_dir)
+        summary.update(fig_summary)
+
+    (out_dir / f"{args.site}_sbas_2d_summary.json").write_text(json.dumps(summary, indent=2))
+    print("\n=== SBAS 2D SUMMARY ===")
+    print(json.dumps(summary, indent=2))
+
+
+if __name__ == "__main__":
+    main()
