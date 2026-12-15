@@ -43,12 +43,13 @@ SARDOBA_WAYPOINTS: list[tuple[str, float, float]] = [
     ("A", 68.4383, 40.2950),
     ("A1", 68.4383, 40.3142),
     ("B", 68.4210, 40.3335),
-    ("C", 68.4210, 40.3602),
-    ("D", 68.4622, 40.3602),
-    ("D1", 68.4775, 40.3802),
-    ("E", 68.4885, 40.3802),
-    ("F", 68.5042, 40.3802),
-    ("G", 68.5042, 40.3155),
+    ("C", 68.4216, 40.3599),
+    ("D", 68.4576, 40.3602),
+    ("D1", 68.4755, 40.3670),
+    ("D2", 68.4820, 40.3802),
+    ("E", 68.4920, 40.3802),
+    ("F", 68.5035, 40.3800),
+    ("G", 68.5038, 40.3155),
     ("G0", 68.4982, 40.3110),
     ("H", 68.4982, 40.2760),
 ]
@@ -371,6 +372,81 @@ def run_orbit_sbas(
         gc.collect()
 
 
+def detrend_sbas_planar_ramp(
+    ds: xr.Dataset,
+    site_cfg: dict[str, Any],
+    site_key: str,
+    coh_min: float = 0.45,
+) -> xr.Dataset:
+    """Remove per-date 2D linear orbital/tropospheric ramps fitted on stable background pixels."""
+    epsg = int(site_cfg["epsg"])
+    tr = pyproj.Transformer.from_crs("EPSG:4326", f"EPSG:{epsg}", always_xy=True)
+
+    xs = ds["x"].values
+    ys = ds["y"].values
+    xx, yy = np.meshgrid(xs, ys)
+    mean_coh = ds["mean_coh"].values
+    bg_mask = np.isfinite(mean_coh) & (mean_coh >= coh_min)
+
+    # Exclude reservoir/dam/pit interior so real deformation never enters the ramp fit
+    if site_key == "sardoba_breach_2020":
+        x0, y0 = tr.transform(68.412, 40.272)
+        x1, y1 = tr.transform(68.514, 40.390)
+        inside = (xx >= min(x0, x1)) & (xx <= max(x0, x1)) & (yy >= min(y0, y1)) & (yy <= max(y0, y1))
+        bg_mask = bg_mask & (~inside)
+
+    if int(bg_mask.sum()) < 500:
+        print("  WARNING: too few background pixels for planar ramp removal; skipping.")
+        return ds
+
+    # Subsample up to 25,000 background pixels for fast 2-pass robust plane fitting
+    iy_bg, ix_bg = np.where(bg_mask)
+    step = max(1, len(iy_bg) // 25_000)
+    iy_s = iy_bg[::step]
+    ix_s = ix_bg[::step]
+
+    x_ref = float(np.mean(xs))
+    y_ref = float(np.mean(ys))
+    xn = (xx - x_ref) / 1000.0
+    yn = (yy - y_ref) / 1000.0
+    G = np.column_stack([np.ones(len(iy_s)), xn[iy_s, ix_s], yn[iy_s, ix_s]])
+
+    rx, ry = tr.transform(*site_cfg["ref_lonlat"])
+    ref_r = float(site_cfg.get("ref_radius_m", 600.0))
+    ref_mask = (((xx - rx) ** 2 + (yy - ry) ** 2) <= ref_r**2) & np.isfinite(mean_coh) & (mean_coh >= 0.40)
+
+    disp = ds["disp_los_mm"].values.copy()
+    for t_idx in range(disp.shape[0]):
+        z = disp[t_idx, iy_s, ix_s]
+        ok = np.isfinite(z)
+        if int(ok.sum()) < 200:
+            continue
+        coef, *_ = np.linalg.lstsq(G[ok], z[ok], rcond=None)
+        res = z[ok] - G[ok] @ coef
+        mad = float(np.median(np.abs(res - np.median(res)))) * 1.4826
+        if mad > 1e-3:
+            inliers = np.abs(res - np.median(res)) <= 3.0 * mad
+            if int(inliers.sum()) >= 150:
+                coef, *_ = np.linalg.lstsq(G[ok][inliers], z[ok][inliers], rcond=None)
+        plane = coef[0] + coef[1] * xn + coef[2] * yn
+        disp[t_idx] = disp[t_idx] - plane.astype(np.float32)
+
+    if int(ref_mask.sum()) >= 10:
+        ref_ts = np.nanmedian(disp[:, ref_mask], axis=1)
+        disp = disp - ref_ts[:, None, None]
+
+    dates_str = [str(d)[:10] for d in ds["date"].values]
+    vel_end = ds.attrs.get("vel_end_date")
+    vel_los, cum_los = _ols_velocity_mmyr(disp, dates_str, end_date=vel_end)
+
+    ds_clean = ds.copy()
+    ds_clean["disp_los_mm"] = (("date", "y", "x"), disp.astype(np.float32))
+    ds_clean["vel_los_mmyr"] = (("y", "x"), vel_los)
+    ds_clean["cum_los_mm"] = (("y", "x"), cum_los)
+    print(f"  Removed per-date 2D planar ramp using {len(iy_s):,} background pixels.")
+    return ds_clean
+
+
 def decompose_2d_up_ew(
     ds_asc: xr.Dataset,
     ds_desc: xr.Dataset,
@@ -487,6 +563,7 @@ def _sample_polyline_profile(
     search_radius_m: float = 120.0,
 ) -> dict[str, Any]:
     """Sample 2D Up/EW velocity, elevation, and time series along a dam centerline."""
+    # Exact Sardoba dam crest centerline waypoints aligned to the 16 m coherence ridge
     tr = pyproj.Transformer.from_crs("EPSG:4326", f"EPSG:{epsg}", always_xy=True)
     pts_utm = [(lbl, *tr.transform(lon, lat)) for lbl, lon, lat in waypoints]
 
@@ -494,6 +571,7 @@ def _sample_polyline_profile(
     ys = ds_2d["y"].values
     v_up = ds_2d["vel_up_mmyr"].values
     v_ew = ds_2d["vel_ew_mmyr"].values
+    coh_ok = (ds_2d["coh_asc"].values >= 0.40) & (ds_2d["coh_desc"].values >= 0.40)
     ele = ds_2d["ele_m"].values
     d_up = ds_2d["disp_up_mm"].values
     d_ew = ds_2d["disp_ew_mm"].values
@@ -529,7 +607,7 @@ def _sample_polyline_profile(
                 sub_x = xs[ix_sub][None, :]
                 sub_y = ys[iy_sub][:, None]
                 r2 = (sub_x - px) ** 2 + (sub_y - py) ** 2
-                m = r2 <= search_radius_m**2
+                m = (r2 <= search_radius_m**2) & coh_ok[np.ix_(iy_sub, ix_sub)]
                 vu = v_up[np.ix_(iy_sub, ix_sub)][m]
                 ve = v_ew[np.ix_(iy_sub, ix_sub)][m]
                 el = ele[np.ix_(iy_sub, ix_sub)][m]
@@ -645,7 +723,7 @@ def make_sbas_2d_figures(
 
     # 2. Sardoba-specific A->H along-crest profile & G1-G5 breach zoom + 2015-2020 time series
     if site_key == "sardoba_breach_2020":
-        prof = _sample_polyline_profile(ds_2d, SARDOBA_WAYPOINTS, epsg=epsg, step_m=200.0, search_radius_m=120.0)
+        prof = _sample_polyline_profile(ds_2d, SARDOBA_WAYPOINTS, epsg=epsg, step_m=200.0, search_radius_m=80.0)
         b_km = prof["label_km"]["B"]
         c_km = prof["label_km"]["C"]
 
@@ -772,23 +850,24 @@ def main() -> None:
         cached_nc = out_dir / f"{args.site}_{orbit}_sbas_{args.downsample_m}m.nc"
         if cached_nc.exists():
             print(f"Found cached {orbit} SBAS NetCDF: {cached_nc} (skipping SBAS recompute)")
-            ds_by_orbit[orbit] = xr.open_dataset(cached_nc)
-            continue
-        zarr_path = find_zarr_dir(Path(raw_dir), hint=orbit)
-        print(f"Found {orbit} Zarr: {zarr_path}")
-        res = run_orbit_sbas(
-            zarr_dir=zarr_path,
-            site_cfg=site_cfg,
-            site_key=args.site,
-            orbit=orbit,
-            out_dir=out_dir,
-            max_days=args.max_days,
-            max_bperp=args.max_bperp,
-            max_neighbors=args.max_neighbors,
-            downsample_m=args.downsample_m,
-            vel_end_date=vel_end,
-        )
-        ds_by_orbit[orbit] = res["ds"]
+            ds_raw = xr.open_dataset(cached_nc)
+        else:
+            zarr_path = find_zarr_dir(Path(raw_dir), hint=orbit)
+            print(f"Found {orbit} Zarr: {zarr_path}")
+            res = run_orbit_sbas(
+                zarr_dir=zarr_path,
+                site_cfg=site_cfg,
+                site_key=args.site,
+                orbit=orbit,
+                out_dir=out_dir,
+                max_days=args.max_days,
+                max_bperp=args.max_bperp,
+                max_neighbors=args.max_neighbors,
+                downsample_m=args.downsample_m,
+                vel_end_date=vel_end,
+            )
+            ds_raw = res["ds"]
+        ds_by_orbit[orbit] = detrend_sbas_planar_ramp(ds_raw, site_cfg, args.site)
 
     summary: dict[str, Any] = {"site": args.site, "vel_end_date": vel_end, "orbits": list(ds_by_orbit.keys())}
     if "ASC" in ds_by_orbit and "DESC" in ds_by_orbit:
