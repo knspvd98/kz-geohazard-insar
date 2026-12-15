@@ -560,12 +560,9 @@ def _export_coherent_timeseries(
         tr = pyproj.Transformer.from_crs("EPSG:4326", f"EPSG:{epsg}", always_xy=True)
         rx, ry = tr.transform(ref_lonlat[0], ref_lonlat[1])
 
-        # Compute date-by-date to keep peak RAM low even for 180-date stacks
-        n_dates = da.sizes["date"]
-        pts = np.empty((n_dates, len(iy)), dtype=np.float32)
-        for t_idx in range(n_dates):
-            plane = da.isel(date=t_idx).compute().values
-            pts[t_idx, :] = plane[iy, ix].astype(np.float32)
+        # Compute in a single pass so Dask evaluates mean_date(resid) once per spatial chunk
+        arr = da.compute().values  # (date, y, x)
+        pts = arr[:, iy, ix].astype(np.float32)
 
         ref_dist2 = (xs[ix] - rx) ** 2 + (ys[iy] - ry) ** 2
         ref_idx = ref_dist2 <= ref_radius_m**2
