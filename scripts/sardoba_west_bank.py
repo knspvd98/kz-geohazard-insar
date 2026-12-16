@@ -15,7 +15,7 @@ DATES = ["2020-02-29", "2020-03-15", "2020-04-19", "2020-05-04", "2020-05-24", "
 OFFSETS = [20, 40, 60]
 
 
-def read_scenes(items, sign, x0, y0):
+def read_scenes(items, sign, x0, y0, bounds=None):
     import rasterio
     from rasterio.windows import from_bounds
     from rasterio.warp import reproject, Resampling
@@ -28,7 +28,8 @@ def read_scenes(items, sign, x0, y0):
                 with rasterio.open(sign(scene["assets"][k]["href"])) as src:
                     if src.crs.to_epsg() != 32642:
                         raise ValueError("Expected Sentinel-2 tile 42TVK in UTM 42N")
-                    win = from_bounds(x0-1300, y0-1800, x0+1300, y0+3000,
+                    extent = bounds or (x0-1300, y0-1800, x0+1300, y0+3000)
+                    win = from_bounds(*extent,
                                       transform=src.transform).round_offsets().round_lengths()
                     data = src.read(1, window=win)
                     tr = src.window_transform(win)
