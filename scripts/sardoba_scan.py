@@ -53,15 +53,15 @@ def shoreline(xs, ys, ndwi):
                              dry=valid.astype(int))).round(6)
 
 
-def rebuild():
+def pre_event_scenes():
     from run_stage1_sardoba_geomechanics import PC_STAC_SEARCH, _http_json, _sign_pc_href
     # Contains modified Copernicus Sentinel-2 data (2020), Microsoft Planetary Computer.
     ids = json.loads(BANK_CSV.with_suffix(".json").read_text())["scenes"][:3]
     response = _http_json(PC_STAC_SEARCH, payload={"collections": ["sentinel-2-l2a"], "ids": ids})
     items = {f["id"]: f for f in response["features"]}
     x, y = PROJECT(*BREACH_LONLAT)
-    return shoreline(*read_scenes([items[k] for k in ids], _sign_pc_href, x, y,
-                                  bounds=(x-1800, y-8200, x+9000, y+6200)))
+    return read_scenes([items[k] for k in ids], _sign_pc_href, x, y,
+                       bounds=(x-1800, y-8200, x+9000, y+6200))
 
 
 def contrasts(up, along, centers):
@@ -155,7 +155,7 @@ def main():
     args = parser.parse_args()
     out = args.out_dir
     out.mkdir(parents=True, exist_ok=True)
-    bank = rebuild() if args.rebuild_bank else pd.read_csv(BANK)
+    bank = shoreline(*pre_event_scenes()) if args.rebuild_bank else pd.read_csv(BANK)
     with xr.open_dataset(args.nc) as ds:
         ranks, profiles = scan(ds, bank)
     bank.to_csv(out/"bank.csv", index=False)
