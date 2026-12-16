@@ -30,6 +30,7 @@ dl = [
 ]
 sbas = ["xarray", "rioxarray", "netCDF4", "dask[distributed]", "insardev", "insardev-pygmtsar", "insardev-toolkit"]
 dev = [
+    "netCDF4",
     "xarray",
     "rioxarray",
     "pytest>=8.0",

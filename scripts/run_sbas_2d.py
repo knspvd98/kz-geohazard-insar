@@ -26,7 +26,6 @@ import argparse
 import gc
 import json
 import logging
-import re
 import time
 from pathlib import Path
 from typing import Any
@@ -147,22 +146,15 @@ def build_connected_short_pairs(
     return [[i, j] for (i, j) in sorted(pairs_set)]
 
 
-def _parse_pair_indices(pair_coord: np.ndarray, dates_str: list[str], fallback_pairs: list[list[int]]) -> list[tuple[int, int]]:
-    date_to_idx = {d: idx for idx, d in enumerate(dates_str)}
-    date_compact = {d.replace("-", ""): idx for idx, d in enumerate(dates_str)}
-    parsed: list[tuple[int, int]] = []
-    for raw in pair_coord:
-        s = str(raw)
-        toks = re.findall(r"\d{4}-\d{2}-\d{2}|\d{8}", s)
-        if len(toks) >= 2:
-            t1, t2 = toks[0], toks[1]
-            i = date_to_idx.get(t1, date_compact.get(t1))
-            j = date_to_idx.get(t2, date_compact.get(t2))
-            if i is not None and j is not None:
-                parsed.append((int(i), int(j)))
-                continue
-        return [(int(a), int(b)) for a, b in fallback_pairs]
-    return parsed
+def save_netcdf(ds, path):
+    """Only publish a complete file. A stopped write cannot poison an orbit cache."""
+    tmp = path.with_suffix(".partial.nc")
+    try:
+        enc = {k: {"zlib": True, "complevel": 1, "shuffle": True} for k in ds.data_vars}
+        ds.to_netcdf(tmp, engine="netcdf4", encoding=enc)
+        tmp.replace(path)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 SBAS_INVERSION = "finite-connected-v1"
@@ -267,12 +259,17 @@ def run_orbit_sbas(
     goldstein_wavelength: int = 96,
     downsample_m: int = 16,
     vel_end_date: str | None = None,
+    pair_batch_size: int = 0,
+    checkpoint_dir: Path | None = None,
+    resume_dir: Path | None = None,
+    source_hash: str | None = None,
 ) -> dict[str, Any]:
     """Run full 16 m SBAS inversion on one geocoded Zarr stack."""
     logging.getLogger("distributed").setLevel(logging.CRITICAL)
     import rioxarray  # noqa: F401
     from dask.distributed import Client
-    from insardev import Stack
+    from insardev import Stack, __version__ as engine_version
+    from sbas_pairs import collect_pairs, trend_quality
 
     out_dir.mkdir(parents=True, exist_ok=True)
     t0 = time.perf_counter()
@@ -284,6 +281,9 @@ def run_orbit_sbas(
         multi_burst = len(burst_keys) > 1
         sample_ds = stack[burst_keys[0]]
         dates_str = [str(d)[:10] for d in sample_ds["date"].values]
+        for key in burst_keys[1:]:
+            if [str(d)[:10] for d in stack[key].date.values] != dates_str:
+                raise ValueError(f"Burst {key} dates differ from {burst_keys[0]}. Cannot pair by index.")
         bperp = sample_ds["BPR"].values if "BPR" in sample_ds else None
 
         print(
@@ -301,14 +301,14 @@ def run_orbit_sbas(
         ele_std = float(np.nanstd(ele_da.values)) if np.isfinite(ele_da.values).any() else 0.0
         covars = ("northing", "easting", "ele") if ele_std >= 25.0 else ("northing", "easting")
         trend = stack.where(psf > 1.0).trend2d(stack.transform()[list(covars)], union=True).compute()
-        for bk in list(trend.keys()):
-            tds = trend[bk]
-            for vname in list(tds.data_vars):
-                arr_v = tds[vname].values
-                if np.issubdtype(arr_v.dtype, np.floating) and np.isnan(arr_v).any():
-                    tds = tds.assign({vname: tds[vname].fillna(0.0)})
-            trend[bk] = tds
-        stack = stack.detrend(trend).chunk2d("8MB")
+        resolved, trend_hash = trend_quality(trend, dates_str, covars)
+        unresolved_dates = np.asarray(dates_str)[~resolved].tolist()
+        print(f"  trend2d unresolved: {len(unresolved_dates)}/{len(dates_str)}. "
+              "Keeping those dates without a complex ramp correction.")
+        # Keep the original NaN diagnostics. The real-valued post-SBAS plane
+        # is still fitted independently on the stable background for each date.
+        stack = stack.detrend(trend, strict=False).chunk2d("8MB")
+        del trend, psf, ele_da
 
         pair_indices = build_connected_short_pairs(
             dates_str, bperp, max_days=max_days, max_bperp=max_bperp, max_neighbors=max_neighbors
@@ -323,26 +323,12 @@ def run_orbit_sbas(
             f"  Forming Goldstein-filtered interferograms "
             f"(ifg={ifg_wavelength}m, goldstein={goldstein_wavelength}m, grid={downsample_m}m)..."
         )
-        intf, corr = (
-            stack.pairs(pair_indices)
-            .interferogram(ifg_wavelength)
-            .goldstein(goldstein_wavelength)
-            .angle()
-            .downsample(downsample_m)
-            .compute()
+        grid, los_pairs, mean_coh = collect_pairs(
+            stack, pair_indices, dates_str, ifg_wavelength, goldstein_wavelength, downsample_m,
+            batch_size=pair_batch_size, cache_dir=checkpoint_dir, resume_dir=resume_dir,
+            identity=[site_key, orbit, source_hash, trend_hash, engine_version, burst_keys, covars],
         )
-        if multi_burst:
-            intf = intf.dissolve().compute()
-            corr = corr.dissolve().compute()
-        print(f"  Interferograms done in {time.perf_counter() - t_ifg:.1f}s")
-
-        t_unw = time.perf_counter()
-        print("  2D phase unwrapping (union=True)...")
-        phase = stack.unwrap2d(intf, corr, union=True).compute()
-        print(f"  Unwrapping done in {time.perf_counter() - t_unw:.1f}s")
-
-        los_pair_da = phase.displacement_los(stack.transform()).multiply(1000.0).to_dataset()["VV"].compute()
-        coh_pair_da = corr.to_dataset()["VV"].compute()
+        print(f"  Interferograms and unwrapping done in {time.perf_counter()-t_ifg:.1f}s")
 
         # Geometry on exact same downsampled grid
         inc_da = (
@@ -360,22 +346,18 @@ def run_orbit_sbas(
             if multi_burst
             else stack.transform()[["ele"]].downsample(downsample_m).to_dataset()["ele"].compute()
         )
-        inc_deg = (inc_da.reindex_like(los_pair_da.isel(pair=0), method="nearest") * (180.0 / np.pi)).astype(np.float32)
-        look_deg = look_da.reindex_like(los_pair_da.isel(pair=0), method="nearest").astype(np.float32)
-        ele_16m = ele_ds.reindex_like(los_pair_da.isel(pair=0), method="nearest").astype(np.float32)
+        inc_deg = (inc_da.reindex_like(grid, method="nearest") * (180.0 / np.pi)).astype(np.float32)
+        look_deg = look_da.reindex_like(grid, method="nearest").astype(np.float32)
+        ele_16m = ele_ds.reindex_like(grid, method="nearest").astype(np.float32)
 
         # Anchor every unwrapped pair to median of stable reference area
         epsg = int(site_cfg["epsg"])
         tr = pyproj.Transformer.from_crs("EPSG:4326", f"EPSG:{epsg}", always_xy=True)
         rx, ry = tr.transform(*site_cfg["ref_lonlat"])
-        xs = los_pair_da["x"].values
-        ys = los_pair_da["y"].values
+        xs = grid["x"].values
+        ys = grid["y"].values
         ref_r = float(site_cfg.get("ref_radius_m", 600.0))
         ref_mask = ((xs[None, :] - rx) ** 2 + (ys[:, None] - ry) ** 2) <= ref_r**2
-
-        los_pairs = los_pair_da.values.astype(np.float32)  # (P, Y, X)
-        coh_pairs = coh_pair_da.reindex_like(los_pair_da, method="nearest").values.astype(np.float32)
-        mean_coh = np.nanmean(coh_pairs, axis=0).astype(np.float32)
 
         ref_good = ref_mask & (mean_coh >= 0.45)
         if int(ref_good.sum()) < 15:
@@ -385,12 +367,11 @@ def run_orbit_sbas(
         print(f"  Anchored {los_pairs.shape[0]} unwrapped pairs on {int(ref_good.sum())} reference pixels.")
 
         # SBAS least-squares inversion: solve disp(t) for all dates (t0 = 0)
-        parsed_pairs = _parse_pair_indices(los_pair_da["pair"].values, dates_str, pair_indices)
-        n_pairs = len(parsed_pairs)
+        n_pairs = len(pair_indices)
         n_dates = len(dates_str)
         valid_px = np.isfinite(mean_coh) & (mean_coh >= 0.22)
-        disp_mm, counts = invert_sbas(los_pairs, parsed_pairs, n_dates, valid_px)
-        del los_pairs, coh_pairs, los_pair_da, coh_pair_da
+        disp_mm, counts = invert_sbas(los_pairs, pair_indices, n_dates, valid_px)
+        del los_pairs
         connected = np.isfinite(disp_mm[0])
         ref_good &= connected
         qc = {
@@ -415,6 +396,7 @@ def run_orbit_sbas(
         ds_out = xr.Dataset(
             {
                 "disp_los_mm": (("date", "y", "x"), disp_mm),
+                "trend_resolved": (("date",), resolved.astype("i1")),
                 "vel_los_mmyr": (("y", "x"), vel_los),
                 "cum_los_mm": (("y", "x"), cum_los),
                 "mean_coh": (("y", "x"), mean_coh),
@@ -430,6 +412,9 @@ def run_orbit_sbas(
                 "orbit": orbit,
                 "epsg": epsg,
                 "n_dates": n_dates,
+                "engine_version": engine_version,
+                "source_sha256": source_hash or "unhashed",
+                "trend_unresolved_dates": json.dumps(unresolved_dates),
                 "n_pairs": n_pairs,
                 "inversion": SBAS_INVERSION, "downsample_m": downsample_m,
                 "max_days": max_days, "max_bperp": max_bperp, "max_neighbors": max_neighbors,
@@ -440,11 +425,7 @@ def run_orbit_sbas(
             },
         )
         nc_path = out_dir / f"{site_key}_{orbit}_sbas_{downsample_m}m.nc"
-        try:
-            enc = {k: {"zlib": True, "complevel": 4} for k in ds_out.data_vars}
-            ds_out.to_netcdf(nc_path, encoding=enc)
-        except Exception:
-            ds_out.to_netcdf(nc_path)
+        save_netcdf(ds_out, nc_path)
 
         vel_tif = out_dir / f"{site_key}_{orbit}_sbas_vel_los.tif"
         ds_out["vel_los_mmyr"].rio.write_crs(f"EPSG:{epsg}").rio.to_raster(vel_tif, compress="DEFLATE")
@@ -475,6 +456,8 @@ def detrend_sbas_planar_ramp(
     xx, yy = np.meshgrid(xs, ys)
     mean_coh = ds["mean_coh"].values
     bg_mask = np.isfinite(mean_coh) & (mean_coh >= coh_min)
+    if "connected" in ds:
+        bg_mask &= ds["connected"].values.astype(bool)
 
     # Exclude reservoir/dam/pit interior so real deformation never enters the ramp fit
     if site_key == "sardoba_breach_2020":
@@ -504,6 +487,7 @@ def detrend_sbas_planar_ramp(
     ref_mask = (((xx - rx) ** 2 + (yy - ry) ** 2) <= ref_r**2) & np.isfinite(mean_coh) & (mean_coh >= 0.40)
 
     disp = ds["disp_los_mm"].values.copy()
+    ramp_applied = np.zeros(disp.shape[0], dtype="i1")
     for t_idx in range(disp.shape[0]):
         z = disp[t_idx, iy_s, ix_s]
         ok = np.isfinite(z)
@@ -516,18 +500,20 @@ def detrend_sbas_planar_ramp(
             inliers = np.abs(res - np.median(res)) <= 3.0 * mad
             if int(inliers.sum()) >= 150:
                 coef, *_ = np.linalg.lstsq(G[ok][inliers], z[ok][inliers], rcond=None)
+        ramp_applied[t_idx] = 1
         plane = coef[0] + coef[1] * xn + coef[2] * yn
         disp[t_idx] = disp[t_idx] - plane.astype(np.float32)
 
     if int(ref_mask.sum()) >= 10:
         ref_ts = np.nanmedian(disp[:, ref_mask], axis=1)
-        disp = disp - ref_ts[:, None, None]
+        disp -= ref_ts[:, None, None]
 
     dates_str = [str(d)[:10] for d in ds["date"].values]
     vel_end = ds.attrs.get("vel_end_date")
     vel_los, cum_los = _ols_velocity_mmyr(disp, dates_str, end_date=vel_end)
 
     ds_clean = ds.copy()
+    ds_clean["ramp_applied"] = (("date",), ramp_applied)
     ds_clean["disp_los_mm"] = (("date", "y", "x"), disp.astype(np.float32))
     ds_clean["vel_los_mmyr"] = (("y", "x"), vel_los)
     ds_clean["cum_los_mm"] = (("y", "x"), cum_los)
@@ -587,36 +573,38 @@ def decompose_2d_up_ew(
     t_min = max(t_a[0], t_d[0])
     t_max = min(t_a[-1], t_d[-1])
     keep_a = (t_a >= t_min) & (t_a <= t_max)
+    left = np.searchsorted(t_d, t_a, side="right").clip(min=1) - 1
+    right = np.searchsorted(t_d, t_a).clip(max=len(t_d)-1)
     if site_key == "sardoba_breach_2020":
         # Avoid interpolating a post-breach displacement into April or vice versa.
         event = np.datetime64("2020-05-01", "D").astype(float)
-        right = np.searchsorted(t_d, t_a).clip(max=len(t_d)-1)
-        left = np.searchsorted(t_d, t_a, side="right").clip(min=1) - 1
         keep_a &= (t_d[left] >= event) == (t_d[right] >= event)
     if not keep_a.any():
         raise ValueError("No overlapping dates suitable for 2D decomposition")
     common_dates = [d for d, k in zip(dates_a, keep_a) if k]
     t_c = t_a[keep_a]
 
-    da_a = ds_asc["disp_los_mm"].values[keep_a]  # (T_c, Y, X)
-    da_d_raw = desc_al["disp_los_mm"].values  # (T_d, Y, X)
-    # Linearly interpolate DESC onto common ASC dates for valid pixels only
-    iy, ix = np.where(ok)
-    d_a_pts = da_a[:, iy, ix]
-    d_d_pts = np.empty_like(d_a_pts)
-    for k_pt in range(len(iy)):
-        d_d_pts[:, k_pt] = np.interp(t_c, t_d, da_d_raw[:, iy[k_pt], ix[k_pt]])
-    # Re-zero both at t_c[0]
-    d_a_pts = d_a_pts - d_a_pts[0:1, :]
-    d_d_pts = d_d_pts - d_d_pts[0:1, :]
-
-    up_pts = ((a22[iy, ix][None, :] * d_a_pts - a12[iy, ix][None, :] * d_d_pts) / det[iy, ix][None, :]).astype(np.float32)
-    ew_pts = ((-a21[iy, ix][None, :] * d_a_pts + a11[iy, ix][None, :] * d_d_pts) / det[iy, ix][None, :]).astype(np.float32)
-
-    disp_up = np.full((len(common_dates), v_a.shape[0], v_a.shape[1]), np.nan, dtype=np.float32)
+    # Search dates once, then stream one epoch at a time. Avoid allocating
+    # full extra (date, pixel) copies of both orbits and both components.
+    left, right = left[keep_a], right[keep_a]
+    asc_idx = np.flatnonzero(keep_a)
+    asc = ds_asc["disp_los_mm"].values
+    desc = desc_al["disp_los_mm"].values
+    disp_up = np.full((len(t_c), *ok.shape), np.nan, dtype=np.float32)
     disp_ew = np.full_like(disp_up, np.nan)
-    disp_up[:, iy, ix] = up_pts
-    disp_ew[:, iy, ix] = ew_pts
+    determinant = np.where(ok, det, np.nan)
+    for k, (i, lo, hi) in enumerate(zip(asc_idx, left, right)):
+        if lo == hi:
+            interpolated = desc[lo]
+        else:
+            w = (t_c[k] - t_d[lo]) / (t_d[hi] - t_d[lo])
+            interpolated = ((1-w)*desc[lo] + w*desc[hi]).astype("f4")
+        if k == 0:
+            initial = interpolated
+        da = asc[i] - asc[asc_idx[0]]
+        dd = interpolated - initial
+        disp_up[k] = (a22 * da - a12 * dd) / determinant
+        disp_ew[k] = (-a21 * da + a11 * dd) / determinant
 
     ds_2d = xr.Dataset(
         {
@@ -636,14 +624,16 @@ def decompose_2d_up_ew(
                "vel_end_asc": ds_asc.attrs["vel_end_date"], "vel_end_desc": ds_desc.attrs["vel_end_date"]},
     )
 
+    for key in ("trend_resolved", "ramp_applied"):
+        if key in ds_asc and key in ds_desc:
+            a = ds_asc[key].values[asc_idx]
+            d = ds_desc[key].values
+            ds_2d[key] = ("date", (a & d[left] & d[right]).astype("i1"))
+    ds_2d["desc_span_days"] = ("date", (t_d[right] - t_d[left]).astype("i4"))
     spacing = int(ds_asc.attrs.get("downsample_m", 16))
     ds_2d.attrs["downsample_m"] = spacing
     nc_2d = out_dir / f"{site_key}_sbas_2d_{spacing}m.nc"
-    try:
-        enc = {k: {"zlib": True, "complevel": 4} for k in ds_2d.data_vars}
-        ds_2d.to_netcdf(nc_2d, encoding=enc)
-    except Exception:
-        ds_2d.to_netcdf(nc_2d)
+    save_netcdf(ds_2d, nc_2d)
 
     ds_2d["vel_up_mmyr"].rio.write_crs(f"EPSG:{epsg}").rio.to_raster(
         out_dir / f"{site_key}_sbas_vel_up.tif", compress="DEFLATE"
@@ -930,7 +920,15 @@ def main() -> None:
     ap.add_argument("--downsample-m", type=int, default=16, help="Output SBAS grid spacing in meters")
     ap.add_argument("--vel-end-date", default=None, help="Optional cutoff YYYY-MM-DD for linear rate (e.g. 2020-04-30)")
     ap.add_argument("--coh-min", type=float, default=0.35, help="Minimum mean coherence for 2D output")
+    ap.add_argument("--pair-batch-size", type=int, default=0, help="Pairs per IFG and unwrap block (0: whole orbit)")
+    ap.add_argument("--checkpoint-dir", type=Path, help="Stage Zarr locally and cache unwrapped LOS blocks here")
+    ap.add_argument("--resume-dir", type=Path, help="Optional read-only checkpoint directory from a prior run")
     args = ap.parse_args()
+    if args.pair_batch_size < 0 or (args.checkpoint_dir and not args.pair_batch_size):
+        ap.error("Use a positive --pair-batch-size for checkpoints")
+    if args.resume_dir and not args.checkpoint_dir:
+        ap.error("--resume-dir requires --checkpoint-dir")
+    from sbas_pairs import local_stack
 
     repo_root = Path(__file__).resolve().parents[1]
     cfg_path = Path(args.config) if args.config else repo_root / "configs" / "burst_sites.json"
@@ -948,10 +946,15 @@ def main() -> None:
         if not raw_dir:
             continue
         cached_nc = out_dir / f"{args.site}_{orbit}_sbas_{args.downsample_m}m.nc"
+        if Path(raw_dir).suffix == ".nc":
+            cached_nc = Path(raw_dir)
+            if not cached_nc.is_file():
+                raise FileNotFoundError(cached_nc)
         if cached_nc.exists():
             print(f"Found cached {orbit} SBAS NetCDF: {cached_nc} (skipping SBAS recompute)")
             ds_raw = xr.open_dataset(cached_nc)
-            expected = {"inversion": SBAS_INVERSION, "max_days": args.max_days,
+            expected = {"site": args.site, "orbit": orbit, "downsample_m": args.downsample_m,
+                        "inversion": SBAS_INVERSION, "max_days": args.max_days,
                         "max_bperp": args.max_bperp, "max_neighbors": args.max_neighbors}
             if any(ds_raw.attrs.get(k) != v for k, v in expected.items()):
                 raise SystemExit(f"Incompatible SBAS cache {cached_nc}. Use a fresh --out-dir.")
@@ -960,18 +963,14 @@ def main() -> None:
         else:
             zarr_path = find_zarr_dir(Path(raw_dir), hint=orbit)
             print(f"Found {orbit} Zarr: {zarr_path}")
-            res = run_orbit_sbas(
-                zarr_dir=zarr_path,
-                site_cfg=site_cfg,
-                site_key=args.site,
-                orbit=orbit,
-                out_dir=out_dir,
-                max_days=args.max_days,
-                max_bperp=args.max_bperp,
-                max_neighbors=args.max_neighbors,
-                downsample_m=args.downsample_m,
-                vel_end_date=vel_end,
-            )
+            with local_stack(zarr_path, args.checkpoint_dir is not None) as (source, fingerprint):
+                res = run_orbit_sbas(
+                    zarr_dir=source, site_cfg=site_cfg, site_key=args.site, orbit=orbit, out_dir=out_dir,
+                    max_days=args.max_days, max_bperp=args.max_bperp, max_neighbors=args.max_neighbors,
+                    downsample_m=args.downsample_m, vel_end_date=vel_end,
+                    pair_batch_size=args.pair_batch_size, checkpoint_dir=args.checkpoint_dir,
+                    resume_dir=args.resume_dir, source_hash=fingerprint,
+                )
             ds_raw = res["ds"]
             del res
         ds_by_orbit[orbit] = detrend_sbas_planar_ramp(ds_raw, site_cfg, args.site)
@@ -984,6 +983,8 @@ def main() -> None:
                                               "disconnected_pixels", "connected_pixels", "unreferenced_pairs")}
         for orbit, ds in ds_by_orbit.items()
     }
+    for orbit, ds in ds_by_orbit.items():
+        summary["orbit_qc"][orbit]["unresolved_dates"] = json.loads(ds.attrs.get("trend_unresolved_dates", "null"))
     if "ASC" in ds_by_orbit and "DESC" in ds_by_orbit:
         ds_2d = decompose_2d_up_ew(
             ds_by_orbit["ASC"], ds_by_orbit["DESC"], site_cfg, args.site, out_dir, coh_min=args.coh_min

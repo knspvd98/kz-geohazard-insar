@@ -78,7 +78,10 @@ def test_bank_differential_uses_pre_event_dates_only():
                          coh_asc=(("y", "x"), np.ones(u.shape[1:])*.65),
                          coh_desc=(("y", "x"), np.ones(u.shape[1:])*.45)),
                     coords=dict(x=x, y=y, date=dates))
+    ds["trend_resolved"] = ("date", np.array([1]*13 + [0, 1], dtype="i1"))
     _, paired, result = measure_west(ds, bank, BREACH_DATE)
+    assert result["trend_sensitivity"]["n_dates"] == 13
+    assert result["adjacent_cells"][0]["resolved_change_mm"] != result["adjacent_cells"][0]["change_mm"]
     assert len(paired) == 14 and paired.filter(like="north_minus_south").shape[1] == 9
     assert len(result["adjacent_cells"]) == 30
     assert paired["north_up_mm_coh0.4_offset40_boundary0"].iloc[-1] < -12
@@ -103,7 +106,11 @@ def test_no_desc_interpolation_over_breach(tmp_path):
 
     asc = orbit(["2020-04-17", "2020-04-29", "2020-05-11"], 90)
     desc = orbit(["2020-04-17", "2020-04-26", "2020-05-08", "2020-05-20"], -90)
+    asc["trend_resolved"] = ("date", np.array([1, 1, 1], dtype="i1"))
+    desc["trend_resolved"] = ("date", np.array([1, 1, 1, 0], dtype="i1"))
     ds = decompose_2d_up_ew(asc, desc, {"epsg": 32642}, "sardoba_breach_2020", tmp_path)
+    assert ds.trend_resolved.values.tolist() == [1, 0]
+    assert ds.desc_span_days.values.tolist() == [0, 12]
     assert list(ds.date.values) == ["2020-04-17", "2020-05-11"]
     assert (tmp_path / "sardoba_breach_2020_sbas_2d_40m.nc").exists()
 
@@ -126,3 +133,61 @@ def test_adjacent_cells_sign_coverage_and_boundary():
             np.testing.assert_allclose(series["north_up_mm_coh0.4_offset40_boundary0"], -42*t)
         else:
             assert c["abs_change_rank"] is None
+
+
+def test_resume_partial_or_corrupt_blocks(tmp_path, monkeypatch):
+    import pytest
+    import sbas_pairs
+
+    dates = [f"2020-01-0{i}" for i in range(1, 7)]
+    pairs = [[i, i+1] for i in range(5)]
+    calls = []
+
+    def compute(stack, part, *args):
+        calls.append(part[0][0])
+        if len(calls) == 2:
+            raise InterruptedError()
+        los = np.asarray(part, dtype="f4")[:, None, :]
+        return np.arange(2), np.arange(1), los, np.where(los == 0, np.nan, los)
+
+    monkeypatch.setattr(sbas_pairs, "compute_block", compute)
+
+    def run(identity="test", directory="cache", resume=None):
+        return sbas_pairs.collect_pairs(None, pairs, dates, 24, 96, 16, 2,
+                                        tmp_path / directory, resume, identity)
+
+    with pytest.raises(InterruptedError):
+        run()
+    _, cube, mean = run()
+    assert calls == [0, 2, 2, 4]
+    np.testing.assert_equal(cube[:, 0], pairs)
+    np.testing.assert_allclose(mean, [[2.5, 3]])
+    next((tmp_path / "cache").glob("*/pairs_0002*")).write_bytes(b"truncated")
+    _, restored, _ = run(directory="new", resume=tmp_path / "cache")
+    assert calls == [0, 2, 2, 4, 2]
+    np.testing.assert_equal(restored, cube)
+    run(identity="other")
+    assert calls == [0, 2, 2, 4, 2, 0, 2, 4]
+
+
+def test_local_zarr_digest_and_cleanup(tmp_path):
+    from sbas_pairs import local_stack
+    source = tmp_path / "stack.zarr"
+    source.mkdir()
+    (source / "chunk").write_bytes(b"data")
+    with local_stack(source, True) as (scratch, first):
+        assert (scratch / "chunk").read_bytes() == b"data"
+    assert not scratch.exists()
+    (source / "chunk").write_bytes(b"edit")
+    with local_stack(source, True) as (_, second):
+        assert first != second
+
+
+def test_unresolved_trend_keeps_missing_diagnostic():
+    from sbas_pairs import trend_quality
+    dates = ["2019-06-01", "2019-06-13"]
+    fit = xr.Dataset(dict(intercept=("date", [0., 0.]), slope_easting=("date", [0., np.nan])),
+                     coords={"date": dates})
+    mask, _ = trend_quality({"burst": fit}, dates, ["easting"])
+    assert mask.tolist() == [True, False]
+    assert np.isnan(fit.slope_easting.values[-1])

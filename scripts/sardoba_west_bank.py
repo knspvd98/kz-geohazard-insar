@@ -220,6 +220,29 @@ def measure_west(ds, bank, breach_date):
     dry = np.logical_and.reduce(list(dry_bank.values()))
     cells, cell_series = adjacent_cells(data, along, lateral, cohort, good & dry[index], time)
     paired.update(cell_series)
+    # Same spatial support as the full estimate. Only test date selection
+    # here: this is not a second inversion with edges removed.
+    sensitivity = {"status": "no_orbit_flags"}
+    if "trend_resolved" in ds:
+        keep = ds.trend_resolved.values[pre] == 1
+        sensitivity = {
+            "status": "ok" if keep.sum() >= 10 else "insufficient_dates",
+            "n_dates": int(keep.sum()),
+            "excluded_dates": dates[~keep].tolist(),
+            "first_three": dates[keep][:3].tolist(),
+            "last_three": dates[keep][-3:].tolist(),
+            "method": "Epoch subset of the same inversion. ASC and both bracketing DESC complex trends must be resolved.",
+        }
+        if keep.sum() >= 10:
+            for cell in cells:
+                if cell["change_mm"] is None:
+                    continue
+                suffix = "coh{min_coherence}_offset{offset_m}_boundary{boundary_m}".format(**cell)
+                z = (paired["north_up_mm_" + suffix] - paired["south_up_mm_" + suffix])[keep]
+                change = np.median(z[-3:]) - np.median(z[:3])
+                slope, interval = differential_trend(time[keep], z)
+                cell.update(resolved_change_mm=round(float(change), 3),
+                            resolved_trend_mmyr=slope, resolved_trend_ci95_mmyr=interval)
     for coh in (0.4, 0.5):
         for offset in OFFSETS:
             inside = good & dry_bank[offset][index] & (cohort >= coh) & (np.abs(lateral - offset) < 10)
@@ -272,6 +295,7 @@ def measure_west(ds, bank, breach_date):
         "target_difference_mm": "Change in north minus south Up, median last three minus median first three pre-event epochs",
         "pre_event_dates": len(time), "first_three": dates[:3].tolist(), "last_three": dates[-3:].tolist(),
         "target_distance_m": 0, "post_event_water_interval_m": opening(bank),
+        "trend_sensitivity": sensitivity,
         "adjacent_cells": cells,
         "cell_method": "Mean Up in adjacent 150 m alongshore by 50 m inland windows. Change is the last minus first three-epoch median of north minus south. Absolute change ranked every 25 m on the west bank.",
         "comparisons": tests,
@@ -285,6 +309,9 @@ def run_west(ds, out_dir, breach_date):
     bank = pd.read_csv(BANK_CSV)
     profile, paired, result = measure_west(ds, bank, breach_date)
     result["source"] = str(ds.encoding.get("source", "in-memory"))
+    check = result["trend_sensitivity"]
+    print(f"[West bank] Trend sensitivity: {check['status']} | "
+          f"retained {check.get('n_dates', 'unknown')}/{result['pre_event_dates']} dates")
     tests = result["comparisons"]
     n = sum(t["target_rank"] is not None for t in tests)
     result["supported_tests"] = n
@@ -297,6 +324,8 @@ def run_west(ds, out_dir, breach_date):
             print(f"  150 x 50 m | inland center {c['offset_m']} m | south {c['south_mmyr']} "
                   f"north {c['north_mmyr']} mm/yr | difference {c['change_mm']} mm | "
                   f"rank {c['abs_change_rank']}/{c['valid_centers']}")
+            if "resolved_change_mm" in c:
+                print(f"  Resolved epochs: {c['resolved_change_mm']} mm, {c['resolved_trend_mmyr']} mm/yr")
     paired.to_csv(out_dir / "sardoba_west_differences.csv", index=False, float_format="%.4f")
     profile.to_csv(out_dir / "sardoba_west_profiles.csv", index=False, float_format="%.4f")
     (out_dir / "sardoba_west_summary.json").write_text(json.dumps(result, indent=2, allow_nan=False) + "\n")
