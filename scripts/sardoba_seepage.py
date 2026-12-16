@@ -9,7 +9,8 @@ from scipy.sparse import coo_matrix, diags
 from scipy.sparse.linalg import spsolve
 
 
-def mesh(spacing, floor=-32.0):
+def mesh(spacing, floor=-32.0, section=(X, Z)):
+    X, Z = section
     horizontal = np.concatenate(
         [
             np.linspace(a, b, int(np.ceil((b - a) / spacing)), endpoint=False)
@@ -27,8 +28,18 @@ def mesh(spacing, floor=-32.0):
 
 
 class Seepage:
-    def __init__(self, spacing, conductivity, foundation_ratio):
-        self.nodes, self.tri, self.surface = mesh(spacing)
+    def __init__(
+        self,
+        spacing,
+        conductivity,
+        foundation_ratio,
+        *,
+        section=(X, Z),
+        upstream_limit=158,
+        toe=285,
+    ):
+        self.nodes, self.tri, self.surface = mesh(spacing, section=section)
+        self.upstream_limit, self.toe = upstream_limit, toe
         vertices = self.nodes[self.tri]
         affine = np.concatenate([np.ones((*vertices.shape[:2], 1)), vertices], axis=2)
         area = np.linalg.det(affine) / 2
@@ -53,8 +64,8 @@ class Seepage:
 
     def step(self, old, level, days):
         x, z = self.nodes[self.surface].T
-        reservoir = self.surface[(x < 158) & (z <= level)]
-        drain = self.surface[x >= 285]
+        reservoir = self.surface[(x < self.upstream_limit) & (z <= level)]
+        drain = self.surface[x >= self.toe]
         fixed = np.r_[reservoir, drain]
         free = np.setdiff1d(np.arange(len(old)), fixed)
         head = old.copy()

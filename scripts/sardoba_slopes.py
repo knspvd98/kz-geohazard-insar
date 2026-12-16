@@ -32,7 +32,8 @@ def heads(levels, diffusivity):
     return np.array(history)
 
 
-def circles(upstream, slices=80):
+def circles(upstream, slices=80, *, section=(X, Z), toes=(32, 285)):
+    x_profile, z_profile = section
     # Local coordinate increases from either toe toward the crest.
     a, b, k = np.meshgrid(
         np.arange(-16, 82, 6), np.arange(94, 178, 4), np.geomspace(0.58, 3.5, 17), indexing="ij"
@@ -40,10 +41,10 @@ def circles(upstream, slices=80):
     a, b, k = a.ravel(), b.ravel(), k.ravel()
 
     def world(x):
-        return 32 + x if upstream else 285 - x
+        return toes[0] + x if upstream else toes[1] - x
 
     def ground(x):
-        return np.interp(world(x), X, Z)
+        return np.interp(world(x), x_profile, z_profile)
 
     za, zb = ground(a), ground(b)
     xc, yc = (a + b) / 2 - k * (zb - za), (za + zb) / 2 + k * (b - a)
@@ -78,14 +79,28 @@ def circles(upstream, slices=80):
     }
 
 
-def bishop(g, head, level, cohesion, phi, *, pressure=None):
+def bishop(
+    g,
+    head,
+    level,
+    cohesion,
+    phi,
+    *,
+    pressure=None,
+    upstream_limit=158,
+    foundation_cohesion=None,
+    foundation_phi=None,
+):
     # Constant slice width cancels. External water pressure acts normal to the slope.
     w = SOIL * (g["top"] - g["base"])
     if pressure is None:
         pressure = WATER * np.maximum(0, np.interp(g["x"], GRID, head) - g["base"])
-    ext = WATER * np.where(g["x"] <= 158, np.maximum(level - g["top"], 0), 0)
+    ext = WATER * np.where(g["x"] <= upstream_limit, np.maximum(level - g["top"], 0), 0)
     moment = (w * g["sn"] + ext * g["arm"]).sum(1)
     friction = np.tan(np.deg2rad(phi))
+    if foundation_cohesion is not None:
+        cohesion = np.where(g["base"] < 0, foundation_cohesion, cohesion)
+        friction = np.where(g["base"] < 0, np.tan(np.deg2rad(foundation_phi)), friction)
     strength = cohesion + np.maximum(0, w + ext - pressure) * friction
     fs = np.full(len(w), 2.0)
     for _ in range(60):
