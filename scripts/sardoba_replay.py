@@ -31,7 +31,7 @@ def cache_blocks(root, count):
     return matches[0]
 
 
-def load_orbit(folder, root, orbit, bank):
+def load_orbit(folder, root, orbit, bank, *, shore_radius=110):
     # The original NPZ format has indices but no dates. Verify against the matching
     # orbit NetCDF via grid, pair count and full-stack coherence on retained pixels.
     path = folder / f"{SITE}_{orbit}_sbas_16m.nc"
@@ -46,7 +46,7 @@ def load_orbit(folder, root, orbit, bank):
         x, y = ds.x.values, ds.y.values
         grid = np.column_stack([a.ravel() for a in np.meshgrid(x, y)])
         tree = cKDTree(bank[['east_m', 'north_m']].values)
-        dist, _ = tree.query(grid, distance_upper_bound=110)
+        dist, _ = tree.query(grid, distance_upper_bound=shore_radius)
         cfg = json.loads(CONFIG.read_text())['sites'][SITE]
         ref = np.linalg.norm(grid-PROJECT(*cfg['ref_lonlat']), axis=1) <= cfg['ref_radius_m']
         lo, hi = PROJECT(68.412, 40.272), PROJECT(68.514, 40.390)
@@ -55,13 +55,13 @@ def load_orbit(folder, root, orbit, bank):
         bg = np.zeros(len(grid), bool)
         candidates = np.flatnonzero(outside)
         bg[candidates[::max(1, len(candidates)//50000)]] = True
-        idx = np.flatnonzero((dist <= 110) | ref | bg)
+        idx = np.flatnonzero((dist <= shore_radius) | ref | bg)
         def field(name):
             return ds[name].transpose('y', 'x').values.ravel()[idx]
         inc, az = np.deg2rad(field('incidence_deg')), np.deg2rad(field('look_az_deg'))
         expected = field('mean_coh')
         data = dict(dates=dates, xy=grid[idx], ref=ref[idx], bg=bg[idx],
-                    shore=dist[idx] <= 110, resolved=ds.trend_resolved.values == 1,
+                    shore=dist[idx] <= shore_radius, resolved=ds.trend_resolved.values == 1,
                     vertical=np.cos(inc), east=-np.sin(inc)*np.sin(az),
                     source=ds.attrs.get('source_sha256'), orbit=orbit)
     pairs = np.empty((count, 2), int)

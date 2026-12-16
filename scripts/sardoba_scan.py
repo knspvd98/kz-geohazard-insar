@@ -64,12 +64,14 @@ def pre_event_scenes():
                        bounds=(x-1800, y-8200, x+9000, y+6200))
 
 
-def contrasts(up, along, centers):
-    """Fixed pixel support with >=3 samples in each 50 m third of both windows."""
+def contrasts(up, along, centers, length=150):
+    """Fixed pixel support with >=3 samples in each 50 m segment of both windows."""
+    if length <= 0 or length % 50:
+        raise ValueError("Cell length must be a positive multiple of 50 m")
     order = np.argsort(along)
-    stops = np.searchsorted(along[order], centers[:, None]+np.arange(-150, 151, 50))
+    stops = np.searchsorted(along[order], centers[:, None]+np.arange(-length, length+1, 50))
     valid = (np.diff(stops, axis=1) >= 3).all(axis=1)
-    a, b, c = stops[valid][:, [0, 3, 6]].T
+    a, b, c = stops[valid][:, [0, length//50, -1]].T
     sums = np.c_[np.zeros(len(up)), np.cumsum(up[:, order], axis=1, dtype=float)]
     delta = (sums[:, c]-sums[:, b])/(c-b) - (sums[:, b]-sums[:, a])/(b-a)
     return valid, delta
