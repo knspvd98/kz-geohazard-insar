@@ -37,6 +37,8 @@ class Seepage:
         section=(X, Z),
         upstream_limit=158,
         toe=285,
+        conductivity_multiplier=None,
+        internal_drain=(),
     ):
         self.nodes, self.tri, self.surface = mesh(spacing, section=section)
         self.upstream_limit, self.toe = upstream_limit, toe
@@ -49,7 +51,10 @@ class Seepage:
         self.col = np.tile(self.tri, (1, 3)).ravel()
         self.mass = np.bincount(self.tri.ravel(), np.repeat(area / 3, 3))
         self.ks = conductivity * np.where(vertices[:, :, 1].mean(1) < 0, foundation_ratio, 1.0)
+        if conductivity_multiplier is not None:
+            self.ks *= conductivity_multiplier(*vertices.mean(axis=1).T)
         self.z = self.nodes[:, 1]
+        self.internal_drain = np.asarray(internal_drain, dtype=int)
 
     @staticmethod
     def water_content(psi):
@@ -65,11 +70,13 @@ class Seepage:
     def step(self, old, level, days):
         x, z = self.nodes[self.surface].T
         reservoir = self.surface[(x < self.upstream_limit) & (z <= level)]
-        drain = self.surface[x >= self.toe]
+        outfall = self.surface[x >= self.toe]
+        drain = np.r_[outfall, self.internal_drain]
         fixed = np.r_[reservoir, drain]
         free = np.setdiff1d(np.arange(len(old)), fixed)
         head = old.copy()
-        head[reservoir], head[drain] = level, 0
+        head[reservoir], head[outfall] = level, 0
+        head[self.internal_drain] = self.z[self.internal_drain]
         water_old = self.water_content(old - self.z)
         for iteration in range(200):
             psi = head - self.z
