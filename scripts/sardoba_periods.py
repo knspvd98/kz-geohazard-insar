@@ -55,14 +55,55 @@ def follow_peaks(early, paired):
     return pd.DataFrame(rows).merge(paired, on=INDEX, how='left', validate='1:1')
 
 
-def run(asc, desc, bank, out):
+def common_pixels(early, late):
+    """Columns are fixed geometry pixels, before period-specific coherence filtering."""
+    def usable(item):
+        _, values, coherence = item
+        return (coherence >= .40) & np.isfinite(values).all(axis=0)
+
+    return usable(early) & usable(late)
+
+
+def save_pixels(out, asc, desc, geom, periods, networks):
+    """Keep native full-stack LOS separate from the two pre-event inversions."""
+    pixels = {}
+    for key, data in [('ASC', asc), ('DESC', desc), ('Up', asc)]:
+        along, side, valid = geom[key]
+        pixels[key+'_xy'] = data['xy'][data['shore']][valid]
+        pixels[key+'_along_m'] = along[valid]
+        pixels[key+'_side_m'] = side[valid]
+        pixels[key+'_matched'] = common_pixels(periods['early'][key], periods['late'][key])[valid]
+        for label, part in periods.items():
+            dates, values, coh = part[key]
+            prefix = f'{label}_{key}'
+            pixels[prefix+'_dates'] = dates
+            pixels[prefix+'_mm'] = values[:, valid].astype('f4')
+            pixels[prefix+'_coh'] = coh[valid]
+        if key == 'Up':
+            continue
+        indices = np.flatnonzero(data['shore'])[valid]
+        for field in ('vertical', 'east'):
+            pixels[key+'_'+field] = data[field][indices]
+        dates, disp, coh, qc = solve(data, '2020-12-31', start='2015-01-01')
+        if dates[-1] < np.datetime64('2020-05-01'):
+            raise ValueError(f'{key} has no post-event dates')
+        networks.append(dict(period='full', **qc))
+        pixels[key+'_full_dates'] = dates
+        pixels[key+'_full_resolved'] = data['resolved'][np.searchsorted(data['dates'], dates)]
+        pixels[key+'_full_mm'] = disp[:, indices].astype('f4')
+        pixels[key+'_full_coh'] = coh[indices]
+        del disp
+    np.savez_compressed(out/'pixels.npz', **pixels)
+
+
+def run(asc, desc, bank, out, *, matched=False):
     import matplotlib.pyplot as plt
 
     centers = np.arange(150, bank.s_m.iloc[-1]-149, 25)
     runs = pd.read_csv(LAND)
     geom = dict(ASC=coordinates(asc, bank, runs), DESC=coordinates(desc, bank, runs),
                 Up=coordinates(asc, bank, runs, desc))
-    frames, networks = {}, []
+    frames, networks, periods = {}, [], {}
     archive = dict(s_m=centers, bands_m=np.array([[15, 35], [35, 55], [75, 95], [95, 115]]))
     for label, start, end in PERIODS:
         a = solve(asc, end, start=start)
@@ -71,19 +112,32 @@ def run(asc, desc, bank, out):
         flags, span = quality_flags(asc, desc, a[0], d[0], times)
         archive[f'{label}_desc_span_days'] = span
         networks.extend([dict(period=label, **r[3]) for r in (a, d)])
-        parts = []
+        periods[label] = {}
         for key, data, result in [('ASC', asc, a), ('DESC', desc, d), ('Up', asc, None)]:
             if result is None:
                 dates, values, coh = times, up, quality
             else:
                 mask = data['shore']
                 dates, values, coh = result[0], result[1][:, mask], result[2][mask]
-            raw = {}
-            frame, _ = measure(dates, values, coh, geom[key], centers, dict(component=key),
-                               primary_out=raw)
+            periods[label][key] = dates, values, coh
             prefix = f'{label}_{key}'
             archive[prefix+'_dates'] = dates
             archive[prefix+'_keep'] = flags[key]
+
+    masks = {}
+    if matched:
+        for key, (_, _, valid) in geom.items():
+            masks[key] = valid & common_pixels(periods['early'][key], periods['late'][key])
+            print(f'{key} common eligible pixels: {masks[key].sum()}')
+    for label, part in periods.items():
+        parts = []
+        for key, (dates, values, coh) in part.items():
+            along, side, valid = geom[key]
+            geometry = along, side, masks.get(key, valid)
+            raw = {}
+            frame, _ = measure(dates, values, coh, geometry, centers, dict(component=key),
+                               primary_out=raw)
+            prefix = f'{label}_{key}'
             archive[prefix+'_halves'] = raw['halves']
             parts.append(frame)
             print(label, key, dates[0], dates[-1], len(dates), 'dates')
@@ -94,6 +148,10 @@ def run(asc, desc, bank, out):
     selected = primary[primary.s_m.isin(CENTERS)]
     print(selected[selected.component == 'Up'].round(2).to_string(index=False))
     out.mkdir(parents=True, exist_ok=True)
+    if matched:
+        if not paired.score_mm_early.notna().equals(paired.score_mm_late.notna()):
+            raise RuntimeError('Matched periods have different spatial support')
+        save_pixels(out, asc, desc, geom, periods, networks)
     np.savez_compressed(out/'sections.npz', **archive)
     for name, frame in [('networks.csv', pd.DataFrame(networks)), ('early_peaks.csv', peaks),
                         ('sites.csv', paired[paired.s_m.isin(CENTERS)]), ('profiles.csv.gz', paired)]:
@@ -103,7 +161,13 @@ def run(asc, desc, bank, out):
         "pairs in the inversions. Upstream corrections and the 2020 shoreline are shared. "
         "Retrospective analysis, not a prospective prediction. Each window uses its own coherence "
         "and refit reference and ramp. Paired ranks use centers supported in both periods, "
-        "not necessarily identical pixels. Positive Up is upward, LOS toward satellite. "
+        + ("using identical eligible pixels within each component (coherence >= 0.40 and "
+           "finite throughout both periods). Reference and background are fitted separately. "
+           "pixels.npz columns are land pixels in EPSG:32642. Each component has its own "
+           "xy, along_m, side_m and matched mask. Full LOS inversions include post-event dates "
+           "and are excluded from all pre-event metrics. "
+           if matched else "not necessarily identical pixels. ")
+        + "Positive Up is upward, LOS toward satellite. "
         "Rate is the slope of near minus far along-bank contrast in mm/year. Primary length 150 m, "
         "width 40 m. Zone peaks use absolute early changes and stay fixed in late, including gaps. "
         "NPZ arrays are [band, date, center] following minus preceding 150 m cells, mm. "
@@ -129,8 +193,12 @@ def run(asc, desc, bank, out):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--input', type=Path, default=Path('/kaggle/input'))
-    parser.add_argument('--out-dir', type=Path, default=Path('/kaggle/working/sardoba_periods'))
+    parser.add_argument('--out-dir', type=Path)
+    parser.add_argument('--matched-pixels', action='store_true',
+                        help='Use the same pixels in both periods and save land pixel series')
     args = parser.parse_args()
+    if args.out_dir is None:
+        args.out_dir = Path('/kaggle/working') / ('sardoba_matched' if args.matched_pixels else 'sardoba_periods')
     paths = [p.parent for p in args.input.rglob(f'{SITE}_ASC_sbas_16m.nc')
              if p.parent.parent.name == 'sardoba_connected' and
              (p.parent.parent.parent/'sardoba_pair_cache').is_dir()]
@@ -140,4 +208,4 @@ if __name__ == '__main__':
     cache = folder.parent.parent/'sardoba_pair_cache'
     bank = pd.read_csv(BANK)
     asc, desc = [load_orbit(folder, cache, k, bank, shore_radius=140) for k in ('ASC', 'DESC')]
-    run(asc, desc, bank, args.out_dir)
+    run(asc, desc, bank, args.out_dir, matched=args.matched_pixels)

@@ -50,3 +50,15 @@ def test_quality_flags_use_period_dates_and_bracketing_desc():
     flags, spans = quality_flags(asc, desc, dates[1:], dates[[1, 3, 5, 7]], dates[1:])
     np.testing.assert_array_equal(spans, [0, 12, 0, 12, 0, 36, 0])
     np.testing.assert_array_equal(flags['Up'], [1, 1, 0, 0, 0, 0, 1])
+
+
+def test_common_pixels_use_both_periods_without_aligning_dates():
+    from sardoba_periods import common_pixels
+
+    early = np.zeros((12, 6))
+    late = np.ones((14, 6))
+    early[7, 1] = np.nan
+    late[-1, 2] = np.nan
+    a = (np.arange(12), early, np.array([.4, .5, .5, .38, .6, .6]))
+    b = (np.arange(12, 26), late, np.array([.5, .6, .6, .8, .39, np.nan]))
+    np.testing.assert_array_equal(common_pixels(a, b), [True, False, False, False, False, False])
