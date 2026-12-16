@@ -95,11 +95,15 @@ def mean_coh(c):
     return np.divide(np.nansum(c, axis=0, dtype=float), n, out=np.full(len(n), np.nan), where=n > 0)
 
 
-def solve(data, cutoff):
+def solve(data, cutoff, *, start=None):
+    """Solve only edges whose two acquisitions are inside the inclusive interval."""
     keep = data['dates'] <= np.datetime64(cutoff)
+    if start is not None:
+        keep &= data['dates'] >= np.datetime64(start)
     dates = data['dates'][keep]
     select = keep[data['pairs']].all(axis=1)
-    pairs = data['pairs'][select]
+    # The cache numbers acquisitions from the first date of the entire stack.
+    pairs = (np.cumsum(keep)-1)[data['pairs'][select]]
     if len(dates) < 10 or len(pairs) < len(dates)-1:
         raise ValueError(f"Insufficient network at {cutoff}")
     coh = mean_coh(data['coh'][select])

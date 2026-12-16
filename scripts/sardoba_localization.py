@@ -55,7 +55,7 @@ def zones(frame):
     return sorted(rows, key=lambda r: r['rank_abs'])
 
 
-def measure(dates, values, coh, geometry, centers, meta):
+def measure(dates, values, coh, geometry, centers, meta, *, primary_out=None):
     along, side, valid = geometry
     good = valid & (coh >= .40) & np.isfinite(values).all(axis=0)
     tables, series = [], []
@@ -87,6 +87,8 @@ def measure(dates, values, coh, geometry, centers, meta):
             frame['n_supported'] = frame.score_mm.count()
             tables.append(frame)
             if (length, width) == PRIMARY:
+                if primary_out is not None:
+                    primary_out['halves'] = np.stack(curves).astype('f4')
                 for center, site in SITES.items():
                     k = np.flatnonzero(centers == center).item()
                     series.append(pd.DataFrame(dict(date=dates, site=site, s_m=center,
