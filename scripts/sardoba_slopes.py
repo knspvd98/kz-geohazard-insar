@@ -78,10 +78,11 @@ def circles(upstream, slices=80):
     }
 
 
-def bishop(g, head, level, cohesion, phi):
+def bishop(g, head, level, cohesion, phi, *, pressure=None):
     # Constant slice width cancels. External water pressure acts normal to the slope.
     w = SOIL * (g["top"] - g["base"])
-    pressure = WATER * np.maximum(0, np.interp(g["x"], GRID, head) - g["base"])
+    if pressure is None:
+        pressure = WATER * np.maximum(0, np.interp(g["x"], GRID, head) - g["base"])
     ext = WATER * np.where(g["x"] <= 158, np.maximum(level - g["top"], 0), 0)
     moment = (w * g["sn"] + ext * g["arm"]).sum(1)
     friction = np.tan(np.deg2rad(phi))
