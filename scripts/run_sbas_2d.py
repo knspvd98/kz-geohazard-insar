@@ -263,6 +263,7 @@ def run_orbit_sbas(
     checkpoint_dir: Path | None = None,
     resume_dir: Path | None = None,
     source_hash: str | None = None,
+    date_window: tuple[str, str] | None = None,
 ) -> dict[str, Any]:
     """Run full 16 m SBAS inversion on one geocoded Zarr stack."""
     logging.getLogger("distributed").setLevel(logging.CRITICAL)
@@ -277,6 +278,12 @@ def run_orbit_sbas(
     client = Client(n_workers=2, threads_per_worker=2, memory_limit="10GB", silence_logs="CRITICAL")
     try:
         stack = Stack().load(str(zarr_dir)).chunk2d("8MB")
+        if date_window is not None:
+            # Select before PS screening, atmospheric fitting and pair formation.
+            start, stop = date_window
+            stack = Stack({k: stack[k].sel(date=slice(start, stop)) for k in stack.keys()})
+            if any(stack[k].sizes["date"] < 10 for k in stack.keys()):
+                raise ValueError(f"Insufficient acquisitions in {date_window}")
         burst_keys = sorted(stack.keys())
         multi_burst = len(burst_keys) > 1
         sample_ds = stack[burst_keys[0]]
