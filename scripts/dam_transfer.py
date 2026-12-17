@@ -25,6 +25,16 @@ from shardara_transfer import (
 )
 
 DATA = ROOT / "aoi/transfer"
+# a31ebc9 stores built with the same crop, burst, dates and geocoding parameters.
+GEOCODED_A31EBC9 = {
+    "shardara": "838fa9855d19245e",
+    "karat": "e1f963dae788b2cb",
+    "verkh": "9159142a51330644",
+    "ssgpo": "3ef0edc180691e72",
+    "aktogay": "4a6f5214819d9034",
+    "vorosh": "26ca7a25aac0517f",
+}
+
 # Crop, stable reference search centre, orbit-specific bursts (ASF catalogue).
 SITES = {
     "shardara": (
@@ -275,7 +285,10 @@ def track(key, year, orbit, bank, folder, archives):
         nc = target / f"{name}_{orbit}_sbas_16m.nc"
         blocks = target / (orbit + "_pairs")
         if not nc.exists():
-            stack = get_stack(name, orbit, year, start, stop, scratch, cfg)
+            previous = scratch.parents[1] / GEOCODED_A31EBC9[key] / key
+            stack = get_stack(
+                name, orbit, year, start, stop, scratch, cfg, previous=previous
+            )
             run_orbit_sbas(
                 stack,
                 cfg,
@@ -310,7 +323,11 @@ def track(key, year, orbit, bank, folder, archives):
         tmp = saved.with_suffix(".partial.npz")
         np.savez_compressed(tmp, **data)
         tmp.replace(saved)
-        for local in [target / f"{name}_{orbit}.zarr", target / orbit]:
+        for local in [
+            target / f"{name}_{orbit}.zarr",
+            target / f"building_{name}_{orbit}.zarr",
+            target / orbit,
+        ]:
             if local.is_dir():
                 shutil.rmtree(local)
         nc.unlink()
@@ -482,6 +499,8 @@ def run(out):
         pd.DataFrame(status).to_csv(out / "status.csv", index=False)
         archive(out)
         gc.collect()
+        if row.get("reason") == "AttributeError":
+            raise RuntimeError("InSAR API error. See the traceback above.")
     print(pd.DataFrame(status)[["site", "year", "status"]].to_string(index=False))
     if any(r["status"] == "error" for r in status):
         raise RuntimeError(

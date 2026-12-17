@@ -209,8 +209,27 @@ def local(folder, out):
     evaluate(profiles, out)
 
 
-def get_stack(key, orbit, year, start, stop, scratch, cfg):
-    import xarray as xr
+def stack_dates(path, burst):
+    import zarr
+
+    # Acquisition metadata lives in each nested scene, as read by Stack.load.
+    group = zarr.open_consolidated(str(path), mode="r")[burst]
+    if "transform" not in group:
+        raise ValueError("Missing burst transform")
+    dates = []
+    for name in group.group_keys():
+        if name == "transform":
+            continue
+        scene = group[name]
+        if "re" not in scene or "im" not in scene:
+            raise ValueError("Missing complex SLC arrays")
+        dates.append(scene.attrs["startTime"])
+    return np.sort(np.asarray(dates, dtype="datetime64[D]"))
+
+
+def get_stack(key, orbit, year, start, stop, scratch, cfg, *, previous=None):
+    import shutil
+
     from run_s1_burst_insar import build_zarr_stack, query_shared_bursts
     from run_sbas_2d import find_zarr_dir
 
@@ -218,35 +237,49 @@ def get_stack(key, orbit, year, start, stop, scratch, cfg):
     oc = cfg["orbits"][orbit]
     bid = oc["bursts"][0]
     target = scratch / str(year) / name
-    for folder in [target, *sorted(Path("/kaggle/input").rglob(name + "*"))]:
-        if not folder.exists() or folder.name not in (name, name + ".tar"):
+    building = target.with_name("building_" + name)
+    local = [target, building]
+    if previous is not None:
+        local.extend(previous / str(year) / p.name for p in (target, building))
+    external = sorted(Path("/kaggle/input").rglob(name))
+    external.extend(sorted(Path("/kaggle/input").rglob(name + ".tar")))
+    start_day, stop_day = np.datetime64(start), np.datetime64(stop)
+    for folder in [*local, *external]:
+        if not folder.exists():
             continue
         path = find_zarr_dir(folder)
         if not (path / bid).is_dir():
             continue
-        with xr.open_zarr(path / bid, consolidated=False) as ds:
-            times = ds.date.values.astype("datetime64[D]")
-            dates = times[
-                (times >= np.datetime64(start)) & (times <= np.datetime64(stop))
-            ]
-            if (
-                len(dates) >= 10
-                and dates[0] <= np.datetime64(start) + 30
-                and dates[-1] >= np.datetime64(stop) - 30
-            ):
-                print("Reuse", path, len(dates), flush=True)
-                return path
-        if path == target and len(dates) >= 10 and len(times) == len(dates):
-            return target
+        try:
+            times = stack_dates(path, bid)
+        except (ValueError, KeyError, OSError) as exc:
+            print(
+                f"Skipping unreadable stack {path} ({type(exc).__name__})", flush=True
+            )
+            continue
+        dates = times[(times >= start_day) & (times <= stop_day)]
+        if (
+            len(dates) < 10
+            or np.isnat(times).any()
+            or not (np.diff(times).astype(int) > 0).all()
+        ):
+            continue
+        if folder in local:
+            if len(times) != len(dates):
+                continue
+            if folder == building and not target.exists():
+                building.replace(target)
+                path = target
+        elif dates[0] > start_day + 30 or dates[-1] < stop_day - 30:
+            continue
+        print("Reuse", path, len(dates), flush=True)
+        return path
     bbox = cfg.get("crop", [67.897, 41.229, 68.005, 41.281])
     files, dates = query_shared_bursts(
         oc["bursts"], bbox, oc["flight_direction"], start, stop
     )
     if len(dates) < 10:
         raise ValueError(f"Insufficient {orbit} images: {len(dates)}")
-    import shutil
-
-    building = target.with_name("building_" + name)
     if building.is_dir():
         shutil.rmtree(building)
     build_zarr_stack(
@@ -260,16 +293,19 @@ def get_stack(key, orbit, year, start, stop, scratch, cfg):
         building,
         download_jobs=4,
     )
-    with xr.open_zarr(building / bid, consolidated=False) as ds:
-        times = ds.date.values.astype("datetime64[D]")
-        if (
-            len(times) < 10
-            or times.min() < np.datetime64(start)
-            or times.max() > np.datetime64(stop)
-        ):
-            raise ValueError(f"Invalid downloaded stack for {bid}")
-    building.replace(target)
-    return target
+    times = stack_dates(building, bid)
+    if (
+        len(times) < 10
+        or np.isnat(times).any()
+        or not (np.diff(times).astype(int) > 0).all()
+        or times[0] < start_day
+        or times[-1] > stop_day
+    ):
+        raise ValueError(f"Invalid downloaded stack for {bid}")
+    if not target.exists():
+        building.replace(target)
+        return target
+    return building
 
 
 def seasonal(ds, trace=TRACE):
