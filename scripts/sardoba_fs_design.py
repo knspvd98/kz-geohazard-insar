@@ -27,7 +27,7 @@ CASES = [
 ]
 
 
-def run(out, *, spacing=2.5, selected_case=None):
+def run(out, *, spacing=2.5, selected_case=None, pressure_control=False):
     out.mkdir(parents=True, exist_ok=True)
     days = pd.date_range(DATES[0], DATES[-1])
     pool = pd.Series(DEPTHS, index=DATES).reindex(days).interpolate().to_numpy()
@@ -88,39 +88,44 @@ def run(out, *, spacing=2.5, selected_case=None):
                     if np.ma.getmaskarray(sampled).any():
                         raise ValueError("Slice outside mesh")
                     pressure = WATER * np.maximum(0, sampled.data - g["base"])
-                    for c, phi in [(10, 22.5), (25, 30)]:
-                        fs, j, count = bishop(
-                            g,
-                            None,
-                            level,
-                            10,
-                            22.5,
-                            pressure=pressure,
-                            upstream_limit=160,
-                            foundation_cohesion=c,
-                            foundation_phi=phi,
-                        )
-                        rows.append(
-                            [
-                                name,
-                                days[i],
+                    modes = [("FEM", pressure)]
+                    if pressure_control:
+                        modes.append(("zero_pore_pressure", np.zeros_like(pressure)))
+                    for pressure_mode, sample_pressure in modes:
+                        for c, phi in [(10, 22.5), (25, 30)]:
+                            fs, j, count = bishop(
+                                g,
+                                None,
                                 level,
-                                k,
-                                cutoff,
-                                drained,
-                                deep,
-                                "up" if up else "down",
-                                surface,
-                                c,
-                                phi,
-                                fs,
-                                count,
-                                g["base"][j].min(),
-                                g["x"][j, 0],
-                                g["x"][j, -1],
-                                pressure[j].mean(),
-                            ]
-                        )
+                                10,
+                                22.5,
+                                pressure=sample_pressure,
+                                upstream_limit=160,
+                                foundation_cohesion=c,
+                                foundation_phi=phi,
+                            )
+                            rows.append(
+                                [
+                                    name,
+                                    days[i],
+                                    level,
+                                    k,
+                                    cutoff,
+                                    drained,
+                                    deep,
+                                    "up" if up else "down",
+                                    surface,
+                                    c,
+                                    phi,
+                                    fs,
+                                    count,
+                                    g["base"][j].min(),
+                                    g["x"][j, 0],
+                                    g["x"][j, -1],
+                                    sample_pressure[j].mean(),
+                                    pressure_mode,
+                                ]
+                            )
     pd.DataFrame(
         rows,
         columns=[
@@ -141,6 +146,7 @@ def run(out, *, spacing=2.5, selected_case=None):
             "first_slice_x",
             "last_slice_x",
             "mean_base_pressure_kPa",
+            "pressure_mode",
         ],
     ).to_csv(out / "design_fs.csv", index=False)
     pd.DataFrame(
