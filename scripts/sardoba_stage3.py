@@ -564,8 +564,17 @@ def fixed_comparison(fixed,out,cutoff):
     pd.DataFrame(last).to_csv(out/f'G2_last_native_{cutoff}.csv',index=False)
 
 
-def run(asc, desc, out, scratch):
+def load_stacks(paths):
+    from distributed import Client
     from insardev import Stack
+
+    # Stack.load registers a worker plugin even for local Zarr stores.
+    # It returns lazy disk-read graphs that can run on the threaded scheduler.
+    with Client(processes=False, n_workers=1, threads_per_worker=3, dashboard_address=None):
+        return {orbit: Stack().load(str(path)) for orbit, path in paths.items()}
+
+
+def run(asc, desc, out, scratch):
     import importlib.metadata
     import subprocess
     import dask
@@ -575,7 +584,7 @@ def run(asc, desc, out, scratch):
     out.mkdir(parents=True,exist_ok=True)
     revision = subprocess.check_output(['git','-C',str(ROOT),'rev-parse','HEAD'],text=True).strip()
     paths = {o: unpack(p,scratch/'zarr') for o,p in [('ASC',asc),('DESC',desc)]}
-    stacks = {o:Stack().load(str(p)) for o,p in paths.items()}
+    stacks = load_stacks(paths)
     reports = {o:stack_report(s,o) for o,s in stacks.items()}
     # Geometry depends on fixed archive metadata, including its acquisition reference.
     # Complex phase and point selection are limited to the cutoff below.

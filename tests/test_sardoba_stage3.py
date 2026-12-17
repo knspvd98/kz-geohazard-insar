@@ -75,3 +75,27 @@ def test_installed_engine_complex_fit_and_wavelength():
     np.testing.assert_allclose(result['speed'],expected,atol=.2)
     recovered,_ = temporal_paths(result['phase'],dates)
     np.testing.assert_allclose(recovered[:,0]*result['scale'],phase*(-wavelength*1000/(4*np.pi)),atol=.1)
+
+
+def test_native_zarr_loader_owns_client(tmp_path):
+    import pytest
+    xr = pytest.importorskip('xarray')
+    pytest.importorskip('insardev')
+    pytest.importorskip('distributed')
+    pytest.importorskip('rioxarray')
+    from sardoba_stage3 import load_stacks
+
+    coords = {'x': 450000 + np.arange(4)*4, 'y': 4460000 + np.arange(4)*12}
+    points = np.arange(16, dtype='float32').reshape(4, 4)
+    transform = xr.Dataset({'ele': (('y', 'x'), points)}, coords=coords)
+    transform.attrs['spatial_ref'] = 'EPSG:32642'
+    scene = xr.Dataset({'re': (('y', 'x'), points), 'im': (('y', 'x'), points+1)}, coords=coords)
+    scene.attrs.update(startTime='2020-04-17T00:00:00', polarization='VV',
+                       burst='fixture_VV', BPR=0, spatial_ref='EPSG:32642')
+    store = tmp_path/'fixture.zarr'
+    tree = xr.DataTree.from_dict({'/fixture/transform': transform, '/fixture/frame': scene})
+    tree.to_zarr(store, zarr_format=3, consolidated=True)
+
+    stack = load_stacks({'ASC': store})['ASC']
+    # Reading after the context exits checks that its lazy graph survived.
+    np.testing.assert_allclose(stack['fixture'].VV.values[0], points + 1j*(points+1))
