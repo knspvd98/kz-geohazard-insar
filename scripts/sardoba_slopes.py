@@ -90,6 +90,7 @@ def bishop(
     upstream_limit=158,
     foundation_cohesion=None,
     foundation_phi=None,
+    foundation_top=0.0,
 ):
     # Constant slice width cancels. External water pressure acts normal to the slope.
     w = SOIL * (g["top"] - g["base"])
@@ -99,8 +100,8 @@ def bishop(
     moment = (w * g["sn"] + ext * g["arm"]).sum(1)
     friction = np.tan(np.deg2rad(phi))
     if foundation_cohesion is not None:
-        cohesion = np.where(g["base"] < 0, foundation_cohesion, cohesion)
-        friction = np.where(g["base"] < 0, np.tan(np.deg2rad(foundation_phi)), friction)
+        cohesion = np.where(g["base"] < foundation_top, foundation_cohesion, cohesion)
+        friction = np.where(g["base"] < foundation_top, np.tan(np.deg2rad(foundation_phi)), friction)
     strength = cohesion + np.maximum(0, w + ext - pressure) * friction
     fs = np.full(len(w), 2.0)
     for _ in range(60):

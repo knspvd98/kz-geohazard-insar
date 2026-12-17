@@ -27,7 +27,7 @@ CASES = [
 ]
 
 
-def run(out, *, spacing=2.5, selected_case=None, pressure_control=False):
+def run(out, *, spacing=2.5, selected_case=None, pressure_control=False, search_control=False, layer_control=False):
     out.mkdir(parents=True, exist_ok=True)
     days = pd.date_range(DATES[0], DATES[-1])
     pool = pd.Series(DEPTHS, index=DATES).reindex(days).interpolate().to_numpy()
@@ -38,6 +38,16 @@ def run(out, *, spacing=2.5, selected_case=None, pressure_control=False):
         }
         for side in (True, False)
     }
+    if search_control:
+        for options in surfaces.values():
+            grid, arc = options["search"], options["fig13_arc"]
+            depth = grid["base"].min(axis=1) >= arc["base"].min() - 2
+            exit_x, entry_x = arc["x"][0, [0, -1]]
+            endpoints = (abs(grid["exit"] - exit_x) <= 20) & (abs(grid["entry"] - entry_x) <= 20)
+            for label, allowed in (("arc_depth", depth), ("arc_depth_and_ends", depth & endpoints)):
+                if not allowed.any():
+                    raise ValueError(f"No search surfaces in {label}")
+                options[label] = {key: values[allowed] for key, values in grid.items()}
     rows, fluxes = [], []
     for name, k, cutoff, drained, deep in CASES:
         if selected_case is not None and name != selected_case:
@@ -92,7 +102,10 @@ def run(out, *, spacing=2.5, selected_case=None, pressure_control=False):
                     if pressure_control:
                         modes.append(("zero_pore_pressure", np.zeros_like(pressure)))
                     for pressure_mode, sample_pressure in modes:
-                        for c, phi in [(10, 22.5), (25, 30)]:
+                        strengths = [(10, 22.5, 0.0), (25, 30, 0.0)]
+                        if layer_control:
+                            strengths.extend((25, 30, -depth) for depth in (7, 8.5, 10))
+                        for c, phi, foundation_top in strengths:
                             fs, j, count = bishop(
                                 g,
                                 None,
@@ -103,6 +116,7 @@ def run(out, *, spacing=2.5, selected_case=None, pressure_control=False):
                                 upstream_limit=160,
                                 foundation_cohesion=c,
                                 foundation_phi=phi,
+                                foundation_top=foundation_top,
                             )
                             rows.append(
                                 [
@@ -124,6 +138,7 @@ def run(out, *, spacing=2.5, selected_case=None, pressure_control=False):
                                     g["x"][j, -1],
                                     sample_pressure[j].mean(),
                                     pressure_mode,
+                                    foundation_top,
                                 ]
                             )
     pd.DataFrame(
@@ -147,6 +162,7 @@ def run(out, *, spacing=2.5, selected_case=None, pressure_control=False):
             "last_slice_x",
             "mean_base_pressure_kPa",
             "pressure_mode",
+            "foundation_top_m",
         ],
     ).to_csv(out / "design_fs.csv", index=False)
     pd.DataFrame(
