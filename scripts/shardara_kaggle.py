@@ -46,8 +46,20 @@ run(
     "pandas",
     "scipy",
     "shapely",
+    "asf-search",
     "pytest",
 )
+if "--all" in sys.argv:
+    run(
+        python,
+        "-m",
+        "pytest",
+        "-q",
+        "tests/test_shardara_transfer.py",
+        "tests/test_dam_transfer.py",
+    )
+    run(python, "-u", "scripts/dam_transfer.py")
+    raise SystemExit(0)
 run(python, "-m", "pytest", "-q", "tests/test_shardara_transfer.py")
 try:
     run(python, "-u", "scripts/shardara_transfer.py", "--out", out)

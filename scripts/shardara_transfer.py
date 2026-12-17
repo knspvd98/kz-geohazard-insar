@@ -15,19 +15,31 @@ TRACE = BANK[["east_m", "north_m"]].to_numpy()
 CENTERS = np.arange(150, BANK.s_m.iloc[-1] - 150, 25, dtype=int)
 
 
-def geometry(xy):
-    _, j = cKDTree(TRACE).query(xy)
-    dx, dy = (xy - TRACE[j]).T
-    nx, ny = BANK.normal_e.to_numpy()[j], BANK.normal_n.to_numpy()[j]
-    along = BANK.s_m.to_numpy()[j] + dx * ny - dy * nx
+def geometry(xy, bank=BANK):
+    trace = bank[["east_m", "north_m"]].values
+    _, j = cKDTree(trace).query(xy)
+    dx, dy = (xy - trace[j]).T
+    nx, ny = bank.normal_e.to_numpy()[j], bank.normal_n.to_numpy()[j]
+    direction = np.gradient(trace, axis=0)
+    sign = np.sign(np.median(direction[j, 0] * ny - direction[j, 1] * nx))
+    along = bank.s_m.to_numpy()[j] + sign * (dx * ny - dy * nx)
     side = dx * nx + dy * ny
-    flags = BANK[[f"dry{k}" for k in range(15, 116, 5)]].values
+    flags = bank[[f"dry{k}" for k in range(15, 116, 5)]].values
     dry = flags[j, np.clip(np.rint(side / 5).astype(int) - 3, 0, 20)] == 1
-    return along, side, dry & (along >= 0) & (along <= BANK.s_m.iloc[-1])
+    return (
+        along,
+        side,
+        dry & (side >= 15) & (side < 115) & (along >= 0) & (along <= bank.s_m.iloc[-1]),
+    )
 
 
-def profile(xy, times, up, coh, coarse=False):
-    s, r, dry = geometry(xy)
+def profile(xy, times, up, coh, coarse=False, *, bank=None):
+    s, r, dry = geometry(xy) if bank is None else geometry(xy, bank)
+    centers = (
+        CENTERS
+        if bank is None
+        else np.arange(150, bank.s_m.iloc[-1] - 150, 25, dtype=int)
+    )
     good = dry & (coh >= 0.4) & np.isfinite(up).all(0)
     t = (times - times[0]).astype(float) / 365.25
     if len(t) < 10 or t[-1] < 0.5:
@@ -42,17 +54,17 @@ def profile(xy, times, up, coh, coarse=False):
         order = order[np.argsort(s[order])]
         unit = 150 if coarse else 50
         breaks = np.searchsorted(
-            s[order], CENTERS[:, None] + np.arange(-150, 151, unit)
+            s[order], centers[:, None] + np.arange(-150, 151, unit)
         )
         ok = (np.diff(breaks, axis=1) >= 3).all(1)
         i, j, k = breaks[ok][:, [0, 150 // unit, -1]].T
         cs = np.r_[0, np.cumsum(rate[order])]
-        a = np.full(len(CENTERS), np.nan)
+        a = np.full(len(centers), np.nan)
         a[ok] = (cs[k] - cs[j]) / (k - j) - (cs[j] - cs[i]) / (j - i)
         bands.append(a)
     near, far = np.mean(np.split(np.array(bands), 2), axis=1)
     return pd.DataFrame(
-        {"s_m": CENTERS, "near": near, "far": far, "contrast": near - far}
+        {"s_m": centers, "near": near, "far": far, "contrast": near - far}
     )
 
 
@@ -224,31 +236,45 @@ def get_stack(key, orbit, year, start, stop, scratch, cfg):
             ):
                 print("Reuse", path, len(dates), flush=True)
                 return path
-        if path == target:
-            raise ValueError(f"Incomplete local stack {path}")
-    bbox = [67.897, 41.229, 68.005, 41.281]
+        if path == target and len(dates) >= 10 and len(times) == len(dates):
+            return target
+    bbox = cfg.get("crop", [67.897, 41.229, 68.005, 41.281])
     files, dates = query_shared_bursts(
         oc["bursts"], bbox, oc["flight_direction"], start, stop
     )
     if len(dates) < 10:
         raise ValueError(f"Insufficient {orbit} images: {len(dates)}")
+    import shutil
+
+    building = target.with_name("building_" + name)
+    if building.is_dir():
+        shutil.rmtree(building)
     build_zarr_stack(
         files,
         dates,
         dates[len(dates) // 2],
         bbox,
-        32642,
+        cfg["epsg"],
         (12.0, 4.0),
         target.parent / orbit,
-        target,
+        building,
         download_jobs=4,
     )
+    with xr.open_zarr(building / bid, consolidated=False) as ds:
+        times = ds.date.values.astype("datetime64[D]")
+        if (
+            len(times) < 10
+            or times.min() < np.datetime64(start)
+            or times.max() > np.datetime64(stop)
+        ):
+            raise ValueError(f"Invalid downloaded stack for {bid}")
+    building.replace(target)
     return target
 
 
-def seasonal(ds):
+def seasonal(ds, trace=TRACE):
     xy = np.stack(np.meshgrid(ds.x.values, ds.y.values), axis=-1).reshape(-1, 2)
-    take = cKDTree(TRACE).query(xy)[0] <= 140
+    take = cKDTree(trace).query(xy)[0] <= 140
 
     def field(name):
         return ds[name].values.ravel()[take]
