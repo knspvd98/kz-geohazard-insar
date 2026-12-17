@@ -93,7 +93,7 @@ def prepare(archive, first_origin):
     return xy, samples, geometry
 
 
-def invert_at(prepared, cutoff):
+def invert_at(prepared, cutoff, *, return_tracks=False):
     xy, samples, geometry = prepared
     shore = np.unique(np.concatenate([ids for _, ids in geometry]))
     trend = np.c_[np.ones(len(xy)), (xy - xy.mean(0)) / 1000]
@@ -138,6 +138,8 @@ def invert_at(prepared, cutoff):
     if not len(i) or np.any(abs(det) < 0.1):
         raise ValueError("Invalid ASC/DESC overlap or geometry")
     settlement = -(de * (asc - asc[0]) - ae * (desc - desc[0])) / det
+    if return_tracks:
+        return a[i], shore, settlement, -(asc - asc[0]) / av, -(desc - desc[0]) / dv
     return a[i], np.column_stack(
         [settlement[:, np.searchsorted(shore, ids)].mean(1) for _, ids in geometry]
     )
