@@ -21,8 +21,6 @@ def main():
     log = output/'run.log'
     failure = None
     try:
-        if not python.exists():
-            subprocess.run([sys.executable,'-m','venv',str(environment)],check=True)
         requirements = ['insardev==2026.12.12','insardev-toolkit==2026.12.12',
                         'rioxarray','netCDF4','dask[distributed]','matplotlib','pandas','scipy','pytest']
         with log.open('a',encoding='utf-8') as file:
@@ -37,7 +35,11 @@ def main():
                     if process.wait():
                         raise subprocess.CalledProcessError(process.returncode,command)
 
-            stream([str(python),'-m','pip','install','--progress-bar','off',*requirements])
+            # A failed ensurepip can leave bin/python behind. Recreate the
+            # environment metadata without bootstrapping pip inside the venv.
+            stream([sys.executable, '-m', 'venv', '--without-pip', str(environment)])
+            stream([sys.executable, '-m', 'pip', '--python', str(python),
+                    'install', '--progress-bar', 'off', *requirements])
             env = dict(os.environ,OPENBLAS_NUM_THREADS='1',OMP_NUM_THREADS='1',MPLBACKEND='Agg',
                        PYTHONPATH=os.pathsep.join([str(repo/'scripts'),str(repo/'src')]))
             stream([str(python),'-c','import insardev, insardev_toolkit, matplotlib, rioxarray, xarray, scipy'],env)
