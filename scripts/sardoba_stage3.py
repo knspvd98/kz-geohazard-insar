@@ -159,7 +159,7 @@ def stack_report(stack, orbit):
     return records
 
 
-def fit_tile(ds, burst, mask):
+def fit_tile(ds, burst, mask, qc=None):
     from insardev import Batch, Stack
     from insardev.utils_geometry import phase_to_los
     import xarray as xr
@@ -167,19 +167,41 @@ def fit_tile(ds, burst, mask):
     if 'VH' in ds:
         ds = ds.drop_vars('VH')
     raw = ds.VV.transpose('date','y','x').load()
-    amp = abs(raw).where(abs(raw)>0)
+    amp = abs(raw).where(np.isfinite(raw) & (abs(raw)>0))
     mean = amp.mean('date')
     dispersion = amp.std('date')/mean
-    good = (dispersion.values<=PLAN['amplitude_dispersion']) & mask & (
-        amp.count('date').values>=max(PLAN['min_dates'],int(np.ceil(.8*raw.sizes['date']))))
-    if not good.any():
+    if qc is None:
+        qc = {}
+    n_obs = amp.count('date').values
+    min_obs = max(PLAN['min_dates'],int(np.ceil(.8*raw.sizes['date'])))
+    da = dispersion.values
+    covered = mask & (n_obs>=min_obs)
+    stable = covered & (da<=PLAN['amplitude_dispersion'])
+    qc.update(in_corridor=int(mask.sum()), with_signal=int((mask & (n_obs>0)).sum()),
+              sufficient_dates=int(covered.sum()), stable_amplitude=int(stable.sum()),
+              stable_with_all_finite_dates=int((stable & np.isfinite(raw.values).all(axis=0)).sum()),
+              finite_fit=0, coherence_at_least_050=0, accepted=0,
+              max_observations=int(n_obs[mask].max(initial=0)), required_observations=min_obs,
+              coherence_max=np.nan,
+              dispersion_min=float(da[covered].min()) if covered.any() else np.nan)
+    if not stable.any():
         return None
-    masked = ds.assign(VV=raw.where(xr.DataArray(good,dims=('y','x')))).chunk({'date':-1,'x':64,'y':64})
+    # fit1d rejects an entire series containing a NaN. Its documented non-zero
+    # sample handling uses zero amplitude to omit a date. Keep the original
+    # missing mask for phase reconstruction and exports.
+    fit_input = raw.where(np.isfinite(raw),other=0).where(xr.DataArray(stable,dims=('y','x')))
+    masked = ds.assign(VV=fit_input).chunk({'date':-1,'x':64,'y':64})
     stack = Stack({burst:masked})
-    model = stack.fit1d(PLAN['coherence'],max_dh=25,max_dv=100,step_dv=2,step_dh=8)
+    # Fit stable-amplitude candidates before applying the same acceptance threshold.
+    # Sub-threshold fits are counted in QC only.
+    model = stack.fit1d(0.,max_dh=25,max_dv=100,step_dv=2,step_dh=8)
     result = model[burst].compute()
     model = Batch({burst:result})
-    good &= np.isfinite(result.coherence.values) & np.isfinite(result.velocity.values)
+    coherence = result.coherence.values
+    fitted = stable & np.isfinite(coherence) & np.isfinite(result.velocity.values)
+    good = fitted & (coherence>=PLAN['coherence'])
+    qc.update(finite_fit=int(fitted.sum()), coherence_at_least_050=int((fitted & (coherence>=.5)).sum()),
+              accepted=int(good.sum()), coherence_max=float(coherence[fitted].max()) if fitted.any() else np.nan)
     if not good.any():
         return None
     full = stack.predict(model,baseline='BPR',ref=0)[burst]['VV']
@@ -200,12 +222,20 @@ def fit_tile(ds, burst, mask):
                 rmse=result.rmse.values[good], incidence=inc, look=look)
 
 
-def point_burst(ds, burst, dates, cache):
+def empty_burst(dates):
+    """Represent an empty burst on the orbit's epoch axis."""
+    return dict(xy=np.empty((0,2)), los=np.empty((len(dates),0)),
+                previous_los=np.empty((len(dates),0)), flag=np.empty((len(dates),0),dtype=np.uint8),
+                burst=np.array([],dtype=str), **{key:np.array([]) for key in
+                ('speed','dem','dispersion','coherence','rmse','incidence','look','neighbor_median_mm')})
+
+
+def point_burst(ds, burst, dates, cache, qc_path):
     cache.mkdir(parents=True,exist_ok=True)
     ref = np.array(Transformer.from_crs(4326,32642,always_xy=True).transform(*SITE['ref_lonlat']))
     tree = cKDTree(BANK_FRAME[['east_m','north_m']].to_numpy())
     size = PLAN['tile']
-    output = []
+    output, tile_qc = [], []
     t0 = time.monotonic()
     for y in range(0,ds.sizes['y'],size):
         for x in range(0,ds.sizes['x'],size):
@@ -218,15 +248,22 @@ def point_burst(ds, burst, dates, cache):
                 continue
             path = cache/f'{y}_{x}.npz'
             if not path.exists():
-                result = fit_tile(tile,burst,mask)
-                atomic_npz(path,**(result if result else {}))
+                qc = {}
+                result = fit_tile(tile,burst,mask,qc)
+                atomic_npz(path,qc_json=json.dumps(qc),**(result or {}))
             with np.load(path) as data:
-                if data.files:
-                    output.append(dict(data))
+                tile_qc.append(dict(y_index=y,x_index=x,**json.loads(data['qc_json'].item())))
+                if 'xy' in data:
+                    output.append({key:data[key] for key in data.files if key!='qc_json'})
         if y% (size*4)==0:
             print(f'{burst} {dates[-1]}: {min(y+size,ds.sizes["y"])}/{ds.sizes["y"]} rows, {time.monotonic()-t0:.0f}s',flush=True)
+    table = pd.DataFrame(tile_qc)
+    table.to_csv(qc_path,index=False)
+    totals = {key:int(table[key].sum()) if key in table else 0
+              for key in ('in_corridor','with_signal','sufficient_dates','stable_amplitude','stable_with_all_finite_dates','finite_fit','accepted')}
+    print(f'{burst} {dates[-1]} selection: {totals}',flush=True)
     if not output:
-        raise RuntimeError(f'{burst}: no PS candidates at cutoff {dates[-1]}')
+        return empty_burst(dates)
     merged = {k:np.concatenate([r[k] for r in output],axis=1 if k=='phase' else 0)
               for k in output[0] if k!='scale'}
     phase = merged.pop('phase')
@@ -262,7 +299,7 @@ def point_orbit(stack, orbit, cutoff, cache, out, spacing):
         subset = dataset.isel(date=np.isin(dataset.date.values.astype('datetime64[D]'),dates))
         subset = subset.assign(stage3_incidence=incidence[burst]['incidence'],
                                stage3_look=look[burst]['look'])
-        data.append(point_burst(subset,burst,dates,cache/burst))
+        data.append(point_burst(subset,burst,dates,cache/burst,out/f'{orbit}_{burst}_{cutoff}_selection.csv'))
     ref = np.array(Transformer.from_crs(4326,32642,always_xy=True).transform(*SITE['ref_lonlat']))
     left,right = overlap_links(data[0]['xy'],data[1]['xy'],min(spacing)*.75)
     xref = [np.linalg.norm(d['xy']-ref,axis=1)<=SITE['ref_radius_m'] for d in data]
@@ -279,7 +316,7 @@ def point_orbit(stack, orbit, cutoff, cache, out, spacing):
                            reference_0=anchors[0],reference_1=anchors[1]))
     qc.to_csv(out/f'{orbit}_{cutoff}_reference.csv',index=False)
     if not any(np.isfinite(a).any() for a in anchors):
-        raise RuntimeError(f'{orbit} {cutoff}: no supported phase reference')
+        print(f'{orbit} {cutoff}: no supported phase reference; preserving selection QC and native phase differences',flush=True)
     for d,anchor in zip(data,anchors,strict=True):
         d['los'] -= anchor[:,None]
         d['flag'][~np.isfinite(anchor),:] = 1
@@ -417,7 +454,9 @@ def comparison(cells, reference, out, cutoff, prior=None):
             mae_mm=abs(error).mean(),rmse_mm=np.sqrt(np.mean(error**2)),
             sign_match=np.mean(np.sign(g.los_mm_ps)==np.sign(g.los_mm_sbas)),
             block_bias_lo=np.quantile(mean,.025),block_bias_hi=np.quantile(mean,.975)))
-    pd.DataFrame(summaries).to_csv(out/f'comparison_{cutoff}.csv',index=False)
+    pd.DataFrame(summaries,columns=['orbit','offset_m','samples','bias_mm','mae_mm','rmse_mm',
+                                  'sign_match','block_bias_lo','block_bias_hi']).to_csv(
+        out/f'comparison_{cutoff}.csv',index=False)
     asc,desc = (cells[cells.orbit==o] for o in ('ASC','DESC'))
     up = components(asc,desc)
     ref_up = components(reference[reference.orbit=='ASC'],reference[reference.orbit=='DESC'])
@@ -652,7 +691,11 @@ def run(asc, desc, out, scratch):
         evidence = comparison(cache_cells[cutoff],reference,out,cutoff,prior)
         if evidence is not None:
             prior.append(evidence)
-    (out/'status.json').write_text(json.dumps(dict(processed=completed,comparisons='complete'),indent=2))
+    supported = [cutoff for cutoff,data in cache_cells.items()
+                 if set(data.loc[data.los_mm.notna(),'orbit'])=={'ASC','DESC'}]
+    (out/'status.json').write_text(json.dumps(dict(processed=completed,
+        both_orbits_with_referenced_cells=supported,
+        comparisons='complete' if len(supported)==len(completed) else 'limited_by_point_support'),indent=2))
 
 
 def main():
