@@ -67,13 +67,20 @@ class Seepage:
         values = (k[:, None, None] * self.element).ravel()
         return coo_matrix((values, (self.row, self.col)), shape=(len(head), len(head))).tocsr()
 
-    def step(self, old, level, days):
+    def step(self, old, level, days, *, recharge=0.0):
         x, z = self.nodes[self.surface].T
         reservoir = self.surface[(x < self.upstream_limit) & (z <= level)]
         outfall = self.surface[x >= self.toe]
         drain = np.r_[outfall, self.internal_drain]
         fixed = np.r_[reservoir, drain]
         free = np.setdiff1d(np.arange(len(old)), fixed)
+        source = np.zeros_like(old)
+        if recharge:
+            # Prescribed net infiltration per horizontal area on exposed fill.
+            widths = np.diff(x)
+            weights = (np.r_[widths, 0] + np.r_[0, widths]) / 2
+            source[self.surface] = recharge * weights * (z > 0)
+            source[fixed] = 0
         head = old.copy()
         head[reservoir], head[outfall] = level, 0
         head[self.internal_drain] = self.z[self.internal_drain]
@@ -82,14 +89,14 @@ class Seepage:
             psi = head - self.z
             water = self.water_content(psi)
             stiffness = self.stiffness(head)
-            residual = stiffness @ head + self.mass * (water - water_old) / days
+            residual = stiffness @ head + self.mass * (water - water_old) / days - source
             if np.max(np.abs(residual[free])) < 2e-7:
                 # Boundary reaction balances storage; positive reactions supply water.
                 storage = (self.mass * (water - water_old)).sum() / days
                 return head, (
                     iteration,
                     storage,
-                    residual[reservoir].sum(),
+                    residual[reservoir].sum() + source.sum(),
                     residual[drain].sum(),
                     abs(residual[free]).sum(),
                 )
