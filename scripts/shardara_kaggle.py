@@ -49,6 +49,9 @@ run(
     "asf-search",
     "pytest",
 )
+if "--vorosh-crest" in sys.argv:
+    run(python, "-u", "scripts/vorosh_crest.py", root / "vorosh_crest")
+    raise SystemExit(0)
 if "--all" in sys.argv or "--part" in sys.argv:
     run(
         python,

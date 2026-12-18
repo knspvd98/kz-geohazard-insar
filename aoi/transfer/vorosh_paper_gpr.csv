@@ -1,0 +1,17 @@
+orbit,feature,positions,min_bin_low,max_bin_high,median_bin_center
+ASC,056,34,1,3,1.5
+ASC,042,35,-1,2,0.5
+ASC,063,45,1,4,2.5
+ASC,043,30,-1,2,0.5
+ASC,breach,26,1,3,2.5
+ASC,west,61,1,5,2.5
+ASC,east,110,-1,2,-0.5
+ASC,crest,199,-1,5,1.5
+DESC,056,34,-2,0,-1.5
+DESC,042,35,-4,-2,-3.5
+DESC,063,45,-2,0,-1.5
+DESC,043,30,-4,-3,-3.5
+DESC,breach,26,-3,1,-0.5
+DESC,west,61,-2,0,-1.5
+DESC,east,111,-4,-2,-3.5
+DESC,crest,200,-4,1,-3.5
