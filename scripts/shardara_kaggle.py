@@ -49,6 +49,9 @@ run(
     "asf-search",
     "pytest",
 )
+if "--stage6" in sys.argv:
+    run(python, "-u", "scripts/dam_stage6_kaggle.py")
+    raise SystemExit(0)
 if "--stage5-external" in sys.argv:
     run(python, "-u", "scripts/dam_stage5_external.py", root / "dam_stage5_external")
     raise SystemExit(0)

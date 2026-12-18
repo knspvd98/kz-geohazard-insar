@@ -1,0 +1,68 @@
+import json
+import sys
+from pathlib import Path
+import numpy as np
+import pandas as pd
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import dam_stage6 as s
+import dam_stage6_kaggle as k
+
+
+def test_mask_and_difference():
+    x = np.arange(1, 151, 2)
+    v = np.where((x >= 50) & (x < 75), 30.0, 0.0)
+    sol = dict(xy=np.c_[x, x * 0], coh=np.ones(len(x)), rate=v)
+    line = s.s5.LineString([(0, 0), (150, 0)])
+    f = s.profile(sol, line, x > 0, rain=0.5)
+    r = f.loc[f.center == 62.5].iloc[0]
+    assert r.combined == 20 and r.wet == 30 and r.differential == 0
+    with pytest.raises(ValueError, match="dry_cells"):
+        s.profile(sol, line, x < 50)
+    assert s.summary(f, target=62.5)["random_hit"] == pytest.approx(5 / 16)
+
+
+def test_ties_and_horizons():
+    assert s.metrics([0, 1, 0], [1, 1, 1])["average_precision"] == pytest.approx(1 / 3)
+    assert s.metrics([0, 1, 0], [1, 1, 1])["roc_auc"] == 0.5
+    assert s.metrics([0, 1], [1, 2])["average_precision"] == 1
+    labels = pd.DataFrame(dict(site=["a", "b"], case=[0, 1]))
+    rows = pd.DataFrame(
+        [
+            dict(site=site, lead=30, **dict.fromkeys(s.METHODS, val))
+            for site, val in zip("ab", [0, 21])
+        ]
+    )
+    assert s.evaluate(rows, labels).control_flag_rate.iloc[0] == 0
+    with pytest.raises(ValueError):
+        s.evaluate(pd.concat([rows, rows]), labels)
+
+
+def test_resume(tmp_path, monkeypatch):
+    out = tmp_path / "out"
+    out.mkdir()
+    monkeypatch.setattr(k, "OUT", out)
+    monkeypatch.setattr(k, "ARCHIVE", tmp_path / "archive.zip")
+    keys = {"a_30.npz", "a_90.npz"}
+    k.save(dict(signature="v1", site="a", lead=30, status="catalog_gap"))
+    k.package(keys, "v1")
+    (out / "a_30.npz").write_bytes(b"invalid")
+    assert k.restore(keys, "v1", tmp_path) == {"a_90.npz"}
+    assert k.restore(keys, "v2", tmp_path) == keys
+
+
+def test_cohort():
+    plan = json.loads(k.PLAN.read_text())
+    labels = pd.read_csv(s.DATA / "labels.csv")
+    assert set(labels.site) == set(plan) and labels.case.sum() == 10 and len(plan) == 35
+    for p in plan.values():
+        assert "case" not in p
+        assert p["orbit"] in ("ASC", "DESC")
+        assert np.asarray(p["dry"]).shape == (200, 200)
+        assert max(p["files"]) <= p["windows"]["30"]["stop"]
+        for h in s.LEADS:
+            stop = pd.Timestamp(p["windows"][str(h)]["stop"])
+            assert pd.Timestamp(p["image"].split("_")[6]) <= stop
+            age = (stop - pd.to_datetime(list(p["files"]))).days
+            assert ((age >= 0) & (age <= 179)).sum() >= 4
