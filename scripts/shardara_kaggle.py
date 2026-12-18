@@ -58,7 +58,8 @@ if "--all" in sys.argv:
         "tests/test_shardara_transfer.py",
         "tests/test_dam_transfer.py",
     )
-    run(python, "-u", "scripts/dam_transfer.py")
+    flags = ["--resume-fast"] if "--resume-fast" in sys.argv else []
+    run(python, "-u", "scripts/dam_transfer.py", *flags)
     raise SystemExit(0)
 run(python, "-m", "pytest", "-q", "tests/test_shardara_transfer.py")
 try:

@@ -96,3 +96,120 @@ def test_components():
         _, _, _, v, c, _ = dt.measure(tracks, b, east)
         assert np.isfinite(c).any()
         np.testing.assert_allclose(v[:, -1], t.ravel() * expected)
+
+
+def test_resume_afb2d63_zip_and_unpacked(tmp_path, monkeypatch):
+    from zipfile import ZipFile
+
+    inputs = tmp_path / "input"
+    out = tmp_path / "working" / "dam_results"
+    inputs.mkdir()
+    out.mkdir(parents=True)
+    tags = {
+        "shardara": "f0d514c24e2c1b0a",
+        "karat": "c19f477f5f9f00da",
+        "verkh": "9c4f02c78163ea0e",
+        "ssgpo": "9038999aa8fe3c5e",
+        "aktogay": "6857990af7dbe8f2",
+        "vorosh": "c2108d526591d61d",
+    }
+    assert {k: dt.fingerprint(k) for k in dt.SITES} == tags
+    names = [
+        f"shardara/{year}_{orbit}_{tags['shardara']}.npz"
+        for year in (2021, 2022)
+        for orbit in ("ASC", "DESC")
+    ]
+    with ZipFile(inputs / "dam_transfer.zip", "w") as z:
+        for i, name in enumerate(names):
+            dates = np.datetime64(f"{2021 + i // 2}-06-01") + np.arange(20) * 12
+            path = tmp_path / "cache.npz"
+            np.savez_compressed(
+                path,
+                dates=dates,
+                pairs=19,
+                edges=np.c_[np.arange(19), np.arange(1, 20)],
+                ref_pixels=20,
+                resolved=np.ones(20),
+                xy=np.ones((4, 2)),
+                pair_xy=np.ones((24, 2)),
+                los=np.ones((20, 4)),
+                coh=np.ones(4),
+                vertical=np.ones(4),
+                east=np.ones(4),
+                shore=np.ones(4, bool),
+                corridor=np.arange(24) < 4,
+                ref=np.arange(24) >= 4,
+                bg=np.zeros(24, bool),
+                pair_coh=np.ones((19, 24)),
+                pair_los=np.ones((19, 24)),
+            )
+            if i == 3:
+                dest = inputs / "expanded" / name
+                dest.parent.mkdir(parents=True)
+                path.replace(dest)
+            else:
+                z.write(path, "nested/" + name)
+
+    def restored(out, jobs, archives, optical, prefetch, ready):
+        assert len(prefetch.pending) == 23
+        assert prefetch.pending[0] == ("karat", 2025, "DESC")
+        assert set(names) == ready
+        with ZipFile(out.parent / "dam_transfer.zip") as z:
+            for name in names:
+                assert z.read(name) == (out / name).read_bytes()
+        for year in (2021, 2022):
+            for orbit in ("ASC", "DESC"):
+                a = dt.track("shardara", year, orbit, None, out / "shardara", [])
+                assert len(a["dates"]) == 20
+
+    def isolated_path(path):
+        if path == "/kaggle/input":
+            return inputs
+        if path == "/tmp/dam-transfer":
+            return tmp_path / "scratch"
+        return Path(path)
+
+    monkeypatch.setattr(dt, "Path", isolated_path)
+    monkeypatch.setattr(dt, "process", restored)
+    dt.run(out, resume=True)
+
+
+def test_resume_empty_zip(tmp_path):
+    from zipfile import ZipFile
+
+    import pytest
+    from dam_resume import restore_all
+
+    with ZipFile(tmp_path / "dam_transfer.zip", "w") as z:
+        z.writestr("status.csv", "site,year,status\nshardara,2021,error\n")
+    with pytest.raises(RuntimeError, match="No compatible orbit"):
+        restore_all(
+            tmp_path / "out",
+            tmp_path,
+            {"shardara/2021_ASC_x.npz": dt.window("shardara", 2021)},
+        )
+
+
+def test_one_download_ahead(monkeypatch):
+    import dam_resume
+
+    calls = []
+
+    class Download:
+        def __init__(self, args, **kwargs):
+            self.orbit = args[-1]
+            calls.append(("start", self.orbit))
+
+        def wait(self):
+            calls.append(("wait", self.orbit))
+            return 0
+
+    monkeypatch.setattr(dam_resume.subprocess, "Popen", Download)
+    queue = dam_resume.Prefetch([("shardara", 2024, "ASC"), ("shardara", 2024, "DESC")])
+    queue.before(("shardara", 2021, "ASC"))
+    assert calls == []
+    queue.before(("shardara", 2024, "ASC"))
+    assert calls == [("start", "ASC"), ("wait", "ASC"), ("start", "DESC")]
+    queue.before(("shardara", 2024, "DESC"))
+    assert calls[-1] == ("wait", "DESC")
+    assert not queue.pending

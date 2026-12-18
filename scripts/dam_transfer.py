@@ -5,6 +5,7 @@ import hashlib
 import os
 import shutil
 import subprocess
+import sys
 import traceback
 from pathlib import Path
 from zipfile import ZipFile
@@ -13,6 +14,7 @@ import numpy as np
 import pandas as pd
 import xarray as xr
 from dam_banks import ROOT, SEASONS, TAILINGS
+from dam_resume import COMPATIBLE, Prefetch, restore_all
 from run_sbas_2d import run_orbit_sbas
 from scipy.spatial import cKDTree
 from shardara_transfer import (
@@ -123,7 +125,8 @@ def fingerprint(key):
         ],
     ]:
         h.update(f.read_bytes())
-    return h.hexdigest()[:16]
+    digest = h.hexdigest()[:16]
+    return COMPATIBLE.get(digest, digest)
 
 
 def restore(path, archives):
@@ -392,7 +395,7 @@ def archive(out):
     tmp.replace(dest)
 
 
-def run(out):
+def run(out, *, resume=False):
     out.mkdir(exist_ok=True, parents=True)
     archives = sorted(Path("/kaggle/input").rglob("dam_transfer.zip"))
     shutil.copytree(DATA, out / "inputs", dirs_exist_ok=True)
@@ -400,8 +403,6 @@ def run(out):
         subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT)
     )
     optical = pd.read_csv(DATA / "optical.csv").set_index(["site", "year"])
-    status = []
-    profiles = {key: {} for key in SITES}
     # Complete two seasons per site before extending the longer records.
     jobs = [
         (i, k)
@@ -410,6 +411,51 @@ def run(out):
         if i < len(SEASONS[k])
     ]
     jobs.sort(key=lambda job: not (job[1] == "shardara" and job[0] < 2))
+    ready = set()
+    pending = []
+    if resume:
+        tasks = [
+            (key, SEASONS[key][i], orbit) for i, key in jobs for orbit in SITES[key][-1]
+        ]
+        names = {
+            (key, year, orbit): f"{key}/{year}_{orbit}_{fingerprint(key)}.npz"
+            for key, year, orbit in tasks
+        }
+        expected = {name: window(key, year) for (key, year, _), name in names.items()}
+        ready = restore_all(out, Path("/kaggle/input"), expected)
+        archive(out)
+        external = {
+            p.name.removesuffix(".tar") for p in Path("/kaggle/input").rglob("*.zarr*")
+        }
+        for (key, year, orbit), name in names.items():
+            if name in ready:
+                continue
+            root = Path("/tmp/dam-transfer")
+            local = root / fingerprint(key) / key / str(year)
+            old = root / GEOCODED_A31EBC9[key] / key / str(year)
+            site = "shardara_dam" if key == "shardara" else key
+            stem = f"{site}_{orbit}"
+            if (local / f"{stem}_sbas_16m.nc").exists():
+                continue
+            if any(
+                (folder / f"{prefix}{stem}.zarr").exists()
+                for folder in (local, old)
+                for prefix in ("", "building_")
+            ):
+                continue
+            if f"{stem}.zarr" in external:
+                continue
+            pending.append((key, year, orbit))
+    prefetch = Prefetch(pending)
+    try:
+        process(out, jobs, archives, optical, prefetch, ready)
+    finally:
+        prefetch.close()
+
+
+def process(out, jobs, archives, optical, prefetch, ready):
+    status = []
+    profiles = {key: {} for key in SITES}
     for i, key in jobs:
         y = SEASONS[key][i]
         print(f">>> {key} {y}", flush=True)
@@ -446,9 +492,14 @@ def run(out):
                 )
             tracks = {}
             for orbit in SITES[key][-1]:
+                prefetch.before((key, y, orbit))
                 a = track(key, y, orbit, bank, folder, archives)
                 tracks[orbit] = a
-                archive(out)
+                if f"{key}/{y}_{orbit}_{fingerprint(key)}.npz" not in ready:
+                    archive(out)
+                    print(
+                        f"Saved orbit {key} {y} {orbit} to dam_transfer.zip", flush=True
+                    )
                 row[orbit + "_dates"] = len(a["dates"])
                 row[orbit + "_unresolved"] = int((a["resolved"] == 0).sum())
                 row[orbit + "_ref"] = int(a["ref_pixels"])
@@ -509,4 +560,7 @@ def run(out):
 
 
 if __name__ == "__main__":
-    run(Path(os.environ.get("DAM_OUT", "/kaggle/working/dam_results")))
+    run(
+        Path(os.environ.get("DAM_OUT", "/kaggle/working/dam_results")),
+        resume="--resume-fast" in sys.argv,
+    )
