@@ -69,7 +69,11 @@ def restore(keys, sig, inputs):
             if f.parent != OUT:
                 shutil.copyfile(f, OUT / f.name)
             pending.remove(f.name)
-    for archive in [ARCHIVE, *inputs.rglob("dam_stage6*.zip")]:
+    for archive in [
+        ARCHIVE,
+        *ARCHIVE.parent.glob("dam_stage6*.zip"),
+        *inputs.rglob("dam_stage6*.zip"),
+    ]:
         if not archive.is_file() or not pending:
             continue
         try:
@@ -215,7 +219,7 @@ def worker(site, plan, sig):
         shutil.rmtree(work)
 
 
-def package(keys, sig):
+def package(keys, sig, evaluate_cohort=True):
     rows = []
     ready = []
     for k in sorted(keys):
@@ -229,7 +233,7 @@ def package(keys, sig):
     usable = scores.query("status=='ok'") if rows else scores
     metrics = (
         evaluate(usable, pd.read_csv(DATA / "labels.csv"))
-        if len(usable) and len(ready) == len(keys)
+        if evaluate_cohort and len(usable) and len(ready) == len(keys)
         else pd.DataFrame()
     )
     first = []
@@ -272,7 +276,18 @@ def package(keys, sig):
     print(f"Saved {len(ready)}/{len(keys)}, usable {len(usable)}", flush=True)
 
 
+def partitions(plan):
+    groups = [[], [], []]
+    loads = [0, 0, 0]
+    for site in sorted(plan, key=lambda s: (-len(plan[s]["files"]), s)):
+        i = min(range(3), key=lambda j: (loads[j], j))
+        groups[i].append(site)
+        loads[i] += len(plan[site]["files"])
+    return groups
+
+
 def main():
+    global OUT, ARCHIVE
     OUT.mkdir(exist_ok=True)
     plan = json.loads(PLAN.read_text())
     sig = signature()
@@ -280,9 +295,27 @@ def main():
         site = sys.argv[1]
         worker(site, plan[site], sig)
         return
-    keys = {f"{s}_{h}.npz" for s in plan for h in LEADS}
-    pending = restore(keys, sig, Path("/kaggle/input"))
-    package(keys, sig)
+    inputs = Path("/kaggle/input")
+    all_keys = {f"{s}_{h}.npz" for s in plan for h in LEADS}
+    part = os.getenv("STAGE6_PART", "all")
+    if part == "merge":
+        missing = restore(all_keys, sig, inputs)
+        package(all_keys, sig)
+        if missing:
+            print(f"Merge incomplete: {len(missing)} windows pending", flush=True)
+        return
+    if part == "all":
+        keys = all_keys
+    else:
+        if part not in {"1", "2", "3"}:
+            raise ValueError("STAGE6_PART must be 1, 2, 3, all or merge")
+        OUT = ROOT / f"stage6_part{part}"
+        ARCHIVE = ROOT / f"dam_stage6_part{part}.zip"
+        OUT.mkdir(exist_ok=True)
+        sites = partitions(plan)[int(part) - 1]
+        keys = {f"{s}_{h}.npz" for s in sites for h in LEADS}
+    pending = restore(keys, sig, inputs)
+    package(keys, sig, evaluate_cohort=part == "all")
     deadline = time.monotonic() + 3600 * float(os.environ.get("STAGE6_HOURS", "9"))
 
     def launch(s):
@@ -301,13 +334,23 @@ def main():
             time.sleep(15)
             m = sum((OUT / k).exists() for k in keys)
             if m > n:
-                package(keys, sig)
+                package(keys, sig, evaluate_cohort=part == "all")
                 n = m
         for f in jobs:
             f.result()
-    package(keys, sig)
+    package(keys, sig, evaluate_cohort=part == "all")
     print(ARCHIVE)
     print((OUT / "state.json").read_text()[:600], flush=True)
+    if part != "all" and all(
+        (ROOT / f"dam_stage6_part{i}.zip").exists()
+        or any(inputs.rglob(f"dam_stage6_part{i}.zip"))
+        for i in (1, 2, 3)
+    ):
+        OUT, ARCHIVE = ROOT / "stage6", ROOT / "dam_stage6.zip"
+        missing = restore(all_keys, sig, inputs)
+        package(all_keys, sig)
+        if missing:
+            print(f"Merge incomplete: {len(missing)} windows pending", flush=True)
 
 
 if __name__ == "__main__":
