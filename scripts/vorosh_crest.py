@@ -105,6 +105,28 @@ def geometry(out):
     )
 
 
+def read_baselines(stack, bid, dates):
+    """Read scene attributes after run_orbit_sbas has closed its Dask client."""
+    import zarr
+
+    group = zarr.open_consolidated(str(stack), mode="r")[bid]
+    by_date = {}
+    for key in group.group_keys():
+        if key == "transform":
+            continue
+        attrs = group[key].attrs
+        day = str(attrs["startTime"])[:10]
+        if day in by_date:
+            raise ValueError(f"Duplicate acquisition {day} for {bid}")
+        by_date[day] = attrs.get("BPR")
+    if sorted(by_date) != dates:
+        raise ValueError(f"Stack dates do not match catalog for {bid}")
+    result = np.asarray([by_date[d] for d in dates], dtype=float)
+    if not np.isfinite(result).all():
+        print(f"{bid}: incomplete BPR metadata, skipping baseline sensitivity")
+    return result
+
+
 def fetch(rows, target, work):
     from run_s1_burst_insar import build_zarr_stack
 
@@ -154,15 +176,9 @@ def fetch(rows, target, work):
             checkpoint_dir=blocks,
             source_hash="vorosh-crest-v1-" + bid,
         )
-    from insardev import Stack
-
-    loaded = Stack().load(str(stack))
-    raw = loaded[next(iter(loaded.keys()))]
-    bperp = (
-        np.asarray(raw["BPR"].values).reshape(-1)
-        if "BPR" in raw
-        else np.full(len(dates), np.nan)
-    )
+    else:
+        print("Resuming from", nc, flush=True)
+    bperp = read_baselines(stack, bid, dates)
     with xr.open_dataset(nc) as ds:
         if ds.attrs["unreferenced_pairs"] or ds.attrs["ref_pixels"] < 15:
             raise ValueError("Invalid reference")
@@ -174,6 +190,7 @@ def fetch(rows, target, work):
         tmp = target.with_suffix(".part.npz")
         np.savez_compressed(tmp, **data)
         tmp.replace(target)
+    print("Saved", target.name, flush=True)
     shutil.rmtree(work)
 
 
@@ -447,6 +464,16 @@ def local(archive, out):
     summarize(out, logs, series)
 
 
+def checkpoint(out, archive):
+    # NPZ blocks are already compressed. Keep the previous ZIP intact until publication.
+    tmp = archive.with_suffix(".part.zip")
+    with ZipFile(tmp, "w") as z:
+        for p in out.rglob("*"):
+            if p.is_file() and not p.name.endswith(".part.npz"):
+                z.write(p, p.relative_to(out))
+    tmp.replace(archive)
+
+
 def run(out):
     root = out.parent
     archive = root / "vorosh_crest.zip"
@@ -487,13 +514,14 @@ def run(out):
         (out / "errors.json").write_text(json.dumps(errors, indent=2))
         if logs:
             pd.DataFrame(logs).to_csv(out / "seasons.csv", index=False)
+        checkpoint(out, archive)
         if len(errors) == 2 and not logs:
             break
     try:
         if logs:
             summarize(out, logs, series)
     finally:
-        shutil.make_archive(str(archive.with_suffix("")), "zip", out)
+        checkpoint(out, archive)
     if errors:
         print("INCOMPLETE. Check errors.json", list(errors))
     else:
