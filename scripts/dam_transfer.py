@@ -1,11 +1,11 @@
 """Seasonal InSAR transfer. Save each completed orbit before starting the next."""
 
+import argparse
 import gc
 import hashlib
 import os
 import shutil
 import subprocess
-import sys
 import traceback
 from pathlib import Path
 from zipfile import ZipFile
@@ -15,6 +15,7 @@ import pandas as pd
 import xarray as xr
 from dam_banks import ROOT, SEASONS, TAILINGS
 from dam_resume import COMPATIBLE, Prefetch, restore_all
+from merge_dam_transfer import PARTS, archive_path
 from run_sbas_2d import run_orbit_sbas
 from scipy.spatial import cKDTree
 from shardara_transfer import (
@@ -384,7 +385,7 @@ def diagnostics(bank, xy, d, u, c, folder, y):
 
 
 def archive(out):
-    dest = out.parent / "dam_transfer.zip"
+    dest = archive_path(out)
     tmp = dest.with_suffix(".partial")
     with ZipFile(tmp, "w", compression=8) as z:
         for p in sorted(out.rglob("*")):
@@ -395,7 +396,12 @@ def archive(out):
     tmp.replace(dest)
 
 
-def run(out, *, resume=False, fast=False):
+def run(out, *, resume=False, fast=False, part=None):
+    selected = PARTS[part] if part is not None else tuple(SITES)
+    if part is not None:
+        out = out.parent / f"dam_results_part{part}"
+        fast = True
+        print(f"Part {part} | {', '.join(selected)} | {archive_path(out)}", flush=True)
     out.mkdir(exist_ok=True, parents=True)
     archives = sorted(Path("/kaggle/input").rglob("dam_transfer.zip"))
     shutil.copytree(DATA, out / "inputs", dirs_exist_ok=True)
@@ -403,11 +409,21 @@ def run(out, *, resume=False, fast=False):
         subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT)
     )
     optical = pd.read_csv(DATA / "optical.csv").set_index(["site", "year"])
+    if part is not None:
+        manifest = [
+            (key, year, orbit, f"{key}/{year}_{orbit}_{fingerprint(key)}.npz")
+            for key in SITES
+            for year in SEASONS[key]
+            for orbit in SITES[key][-1]
+        ]
+        pd.DataFrame(manifest, columns=["site", "year", "orbit", "cache"]).to_csv(
+            out / "inputs/orbits.csv", index=False
+        )
     # Complete two seasons per site before extending the longer records.
     jobs = [
         (i, k)
         for i in range(max(map(len, SEASONS.values())))
-        for k in SITES
+        for k in selected
         if i < len(SEASONS[k])
     ]
     jobs.sort(key=lambda job: not (job[1] == "shardara" and job[0] < 2))
@@ -499,7 +515,8 @@ def process(out, jobs, archives, optical, prefetch, ready):
                 if f"{key}/{y}_{orbit}_{fingerprint(key)}.npz" not in ready:
                     archive(out)
                     print(
-                        f"Saved orbit {key} {y} {orbit} to dam_transfer.zip", flush=True
+                        f"Saved orbit {key} {y} {orbit} to {archive_path(out).name}",
+                        flush=True,
                     )
                 row[orbit + "_dates"] = len(a["dates"])
                 row[orbit + "_unresolved"] = int((a["resolved"] == 0).sum())
@@ -556,13 +573,19 @@ def process(out, jobs, archives, optical, prefetch, ready):
     print(pd.DataFrame(status)[["site", "year", "status"]].to_string(index=False))
     if any(r["status"] == "error" for r in status):
         raise RuntimeError(
-            "Incomplete seasons. Completed orbits are saved in dam_transfer.zip."
+            f"Incomplete seasons. Completed orbits are saved in {archive_path(out).name}."
         )
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--part", type=int, choices=PARTS)
+    parser.add_argument("--fast", action="store_true")
+    parser.add_argument("--resume-fast", action="store_true")
+    args = parser.parse_args()
     run(
         Path(os.environ.get("DAM_OUT", "/kaggle/working/dam_results")),
-        resume="--resume-fast" in sys.argv,
-        fast="--fast" in sys.argv,
+        resume=args.resume_fast,
+        fast=args.fast,
+        part=args.part,
     )

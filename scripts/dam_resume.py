@@ -8,16 +8,17 @@ from pathlib import Path
 from zipfile import ZipFile
 
 import numpy as np
+from merge_dam_transfer import archive_path
 
 # Only these exact builds share afb2d63's orbit inputs and numerical processing.
 # A change to a hashed script or a site's bank file invalidates the alias.
 COMPATIBLE = {
-    "51c88e9e308dda5c": "f0d514c24e2c1b0a",
-    "f0acfc6871734410": "c19f477f5f9f00da",
-    "27cd2aaa0d728211": "9c4f02c78163ea0e",
-    "4f45b34b7d6d18ae": "9038999aa8fe3c5e",
-    "ab398fb1f9ed5b7c": "6857990af7dbe8f2",
-    "3752e33f0214cd75": "c2108d526591d61d",
+    "2c64e40ebb7cf41d": "f0d514c24e2c1b0a",
+    "a0214af7c842e046": "c19f477f5f9f00da",
+    "8eb16ec960141554": "9c4f02c78163ea0e",
+    "38565742d6e61657": "9038999aa8fe3c5e",
+    "71f1c711f8042db4": "6857990af7dbe8f2",
+    "40517a11da37c74c": "c2108d526591d61d",
 }
 
 
@@ -80,9 +81,9 @@ def restore_all(out, inputs, expected, *, required=True):
         if name in expected and name not in ready:
             accept(name, path.open("rb"))
     archives = sorted(inputs.rglob("dam_transfer*.zip"))
-    local = out.parent / "dam_transfer.zip"
-    if local.is_file():
-        archives.insert(0, local)
+    for local in dict.fromkeys([out.parent / "dam_transfer.zip", archive_path(out)]):
+        if local.is_file():
+            archives.insert(0, local)
     for path in archives:
         with ZipFile(path) as z:
             for entry in z.infolist():

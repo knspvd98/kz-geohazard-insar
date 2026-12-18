@@ -49,7 +49,7 @@ run(
     "asf-search",
     "pytest",
 )
-if "--all" in sys.argv:
+if "--all" in sys.argv or "--part" in sys.argv:
     run(
         python,
         "-m",
@@ -58,7 +58,7 @@ if "--all" in sys.argv:
         "tests/test_shardara_transfer.py",
         "tests/test_dam_transfer.py",
     )
-    flags = [flag for flag in ("--fast", "--resume-fast") if flag in sys.argv]
+    flags = [flag for flag in sys.argv[1:] if flag != "--all"]
     run(python, "-u", "scripts/dam_transfer.py", *flags)
     raise SystemExit(0)
 run(python, "-m", "pytest", "-q", "tests/test_shardara_transfer.py")
