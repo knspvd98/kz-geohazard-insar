@@ -49,6 +49,9 @@ run(
     "asf-search",
     "pytest",
 )
+if "--stage5-external" in sys.argv:
+    run(python, "-u", "scripts/dam_stage5_external.py", root / "dam_stage5_external")
+    raise SystemExit(0)
 if "--vorosh-crest" in sys.argv:
     run(python, "-u", "scripts/vorosh_crest.py", root / "vorosh_crest")
     raise SystemExit(0)
