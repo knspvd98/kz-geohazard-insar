@@ -172,6 +172,27 @@ def test_resume_afb2d63_zip_and_unpacked(tmp_path, monkeypatch):
     monkeypatch.setattr(dt, "Path", isolated_path)
     monkeypatch.setattr(dt, "process", restored)
     dt.run(out, resume=True)
+    dt.run(out, fast=True)
+
+
+def test_fast_without_checkpoint(tmp_path, monkeypatch):
+    def isolated_path(path):
+        if path in ("/kaggle/input", "/tmp/dam-transfer"):
+            return tmp_path / "empty"
+        return Path(path)
+
+    def check_queue(out, jobs, archives, optical, prefetch, ready):
+        assert not ready
+        assert len(prefetch.pending) == 27
+        assert prefetch.pending[:2] == [
+            ("shardara", 2021, "ASC"),
+            ("shardara", 2021, "DESC"),
+        ]
+        assert not (out.parent / "dam_transfer.zip").exists()
+
+    monkeypatch.setattr(dt, "Path", isolated_path)
+    monkeypatch.setattr(dt, "process", check_queue)
+    dt.run(tmp_path / "results", fast=True)
 
 
 def test_resume_empty_zip(tmp_path):

@@ -395,7 +395,7 @@ def archive(out):
     tmp.replace(dest)
 
 
-def run(out, *, resume=False):
+def run(out, *, resume=False, fast=False):
     out.mkdir(exist_ok=True, parents=True)
     archives = sorted(Path("/kaggle/input").rglob("dam_transfer.zip"))
     shutil.copytree(DATA, out / "inputs", dirs_exist_ok=True)
@@ -413,7 +413,7 @@ def run(out, *, resume=False):
     jobs.sort(key=lambda job: not (job[1] == "shardara" and job[0] < 2))
     ready = set()
     pending = []
-    if resume:
+    if resume or fast:
         tasks = [
             (key, SEASONS[key][i], orbit) for i, key in jobs for orbit in SITES[key][-1]
         ]
@@ -422,8 +422,9 @@ def run(out, *, resume=False):
             for key, year, orbit in tasks
         }
         expected = {name: window(key, year) for (key, year, _), name in names.items()}
-        ready = restore_all(out, Path("/kaggle/input"), expected)
-        archive(out)
+        ready = restore_all(out, Path("/kaggle/input"), expected, required=resume)
+        if ready:
+            archive(out)
         external = {
             p.name.removesuffix(".tar") for p in Path("/kaggle/input").rglob("*.zarr*")
         }
@@ -563,4 +564,5 @@ if __name__ == "__main__":
     run(
         Path(os.environ.get("DAM_OUT", "/kaggle/working/dam_results")),
         resume="--resume-fast" in sys.argv,
+        fast="--fast" in sys.argv,
     )

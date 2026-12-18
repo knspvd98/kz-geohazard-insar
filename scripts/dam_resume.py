@@ -12,12 +12,12 @@ import numpy as np
 # Only these exact builds share afb2d63's orbit inputs and numerical processing.
 # A change to a hashed script or a site's bank file invalidates the alias.
 COMPATIBLE = {
-    "9aa501fd9394513a": "f0d514c24e2c1b0a",
-    "30da0e768356b3c2": "c19f477f5f9f00da",
-    "a0b75921b0eba8c9": "9c4f02c78163ea0e",
-    "9457886e6c2e1f49": "9038999aa8fe3c5e",
-    "0db7a15ad2d4577d": "6857990af7dbe8f2",
-    "4185b8d9722fdf14": "c2108d526591d61d",
+    "51c88e9e308dda5c": "f0d514c24e2c1b0a",
+    "f0acfc6871734410": "c19f477f5f9f00da",
+    "27cd2aaa0d728211": "9c4f02c78163ea0e",
+    "4f45b34b7d6d18ae": "9038999aa8fe3c5e",
+    "ab398fb1f9ed5b7c": "6857990af7dbe8f2",
+    "3752e33f0214cd75": "c2108d526591d61d",
 }
 
 
@@ -54,7 +54,7 @@ def validate(path, start, stop):
         raise ValueError(f"Inconsistent orbit cache: {path}")
 
 
-def restore_all(out, inputs, expected):
+def restore_all(out, inputs, expected, *, required=True):
     """Copy only expected site/filename pairs, including wrapped and expanded ZIPs."""
     ready = set()
 
@@ -89,7 +89,7 @@ def restore_all(out, inputs, expected):
                 name = "/".join(entry.filename.split("/")[-2:])
                 if name in expected and name not in ready:
                     accept(name, z.open(entry))
-    if not ready:
+    if required and not ready:
         raise RuntimeError(
             "No compatible orbit NPZ found. Attach the current dam_transfer.zip "
             "or its extracted contents. No downloads started."
