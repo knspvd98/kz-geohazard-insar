@@ -1,6 +1,6 @@
 """One geocoded stack per site, recompute PS and SBAS separately at each horizon."""
 
-import hashlib, io, json, os, shutil, subprocess, sys, time
+import hashlib, inspect, io, json, os, shutil, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from zipfile import ZipFile, BadZipFile
@@ -13,13 +13,17 @@ OUT = ROOT / "stage6"
 ARCHIVE = ROOT / "dam_stage6.zip"
 PLAN = DATA / "plan.json"
 SCRIPT = Path(__file__).resolve()
+# ab93a5c used the entire launcher for the signature. The worker and
+# its scientific inputs are identical for this specific fingerprint.
+LEGACY_SIGNATURES = {
+    "ed778cb105b18cb2dffe5fc1c01edc805068bfc8b979b02da3e08868a04329e1": "5bbfc110e2f82fa2c765cab9761b9b1ddd4e2cef14605299f8322fbdddfba1c9",
+}
 
 
 def signature():
-    h = hashlib.sha256()
+    h = hashlib.sha256(inspect.getsource(worker).encode())
     for f in [
         PLAN,
-        SCRIPT,
         *[
             SCRIPT.with_name(name + ".py")
             for name in (
@@ -62,10 +66,16 @@ def valid(data, sig, key):
         return False
 
 
-def restore(keys, sig, inputs):
+def restore(keys, sig, inputs, legacy=None):
+    def compatible(data, key):
+        return valid(data, sig, key) or (
+            legacy is not None and valid(data, legacy, key)
+        )
+
     pending = set(keys)
-    for f in [*OUT.glob("*.npz"), *inputs.rglob("*.npz")]:
-        if f.name in pending and valid(f.read_bytes(), sig, f.name):
+    old_output = OUT.parent / "stage6"
+    for f in [*OUT.glob("*.npz"), *old_output.glob("*.npz"), *inputs.rglob("*.npz")]:
+        if f.name in pending and compatible(f.read_bytes(), f.name):
             if f.parent != OUT:
                 shutil.copyfile(f, OUT / f.name)
             pending.remove(f.name)
@@ -80,7 +90,7 @@ def restore(keys, sig, inputs):
             with ZipFile(archive) as z:
                 for name in z.namelist():
                     k = Path(name).name
-                    if k in pending and valid(data := z.read(name), sig, k):
+                    if k in pending and compatible(data := z.read(name), k):
                         (OUT / k).write_bytes(data)
                         pending.remove(k)
         except BadZipFile:
@@ -286,20 +296,30 @@ def partitions(plan):
     return groups
 
 
-def main():
+def configure_output(part):
     global OUT, ARCHIVE
+    if part not in {"all", "merge", "1", "2", "3"}:
+        raise ValueError("STAGE6_PART must be 1, 2, 3, all or merge")
+    suffix = f"_part{part}" if part in {"1", "2", "3"} else ""
+    OUT = ROOT / f"stage6{suffix}"
+    ARCHIVE = ROOT / f"dam_stage6{suffix}.zip"
     OUT.mkdir(exist_ok=True)
+
+
+def main():
+    part = os.getenv("STAGE6_PART", "all")
+    configure_output(part)
     plan = json.loads(PLAN.read_text())
     sig = signature()
+    legacy = LEGACY_SIGNATURES.get(sig)
     if len(sys.argv) > 1:
         site = sys.argv[1]
         worker(site, plan[site], sig)
         return
     inputs = Path("/kaggle/input")
     all_keys = {f"{s}_{h}.npz" for s in plan for h in LEADS}
-    part = os.getenv("STAGE6_PART", "all")
     if part == "merge":
-        missing = restore(all_keys, sig, inputs)
+        missing = restore(all_keys, sig, inputs, legacy)
         package(all_keys, sig)
         if missing:
             print(f"Merge incomplete: {len(missing)} windows pending", flush=True)
@@ -307,14 +327,9 @@ def main():
     if part == "all":
         keys = all_keys
     else:
-        if part not in {"1", "2", "3"}:
-            raise ValueError("STAGE6_PART must be 1, 2, 3, all or merge")
-        OUT = ROOT / f"stage6_part{part}"
-        ARCHIVE = ROOT / f"dam_stage6_part{part}.zip"
-        OUT.mkdir(exist_ok=True)
         sites = partitions(plan)[int(part) - 1]
         keys = {f"{s}_{h}.npz" for s in sites for h in LEADS}
-    pending = restore(keys, sig, inputs)
+    pending = restore(keys, sig, inputs, legacy)
     package(keys, sig, evaluate_cohort=part == "all")
     deadline = time.monotonic() + 3600 * float(os.environ.get("STAGE6_HOURS", "9"))
 
@@ -346,8 +361,8 @@ def main():
         or any(inputs.rglob(f"dam_stage6_part{i}.zip"))
         for i in (1, 2, 3)
     ):
-        OUT, ARCHIVE = ROOT / "stage6", ROOT / "dam_stage6.zip"
-        missing = restore(all_keys, sig, inputs)
+        configure_output("merge")
+        missing = restore(all_keys, sig, inputs, legacy)
         package(all_keys, sig)
         if missing:
             print(f"Merge incomplete: {len(missing)} windows pending", flush=True)

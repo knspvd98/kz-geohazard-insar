@@ -101,3 +101,31 @@ def test_split_and_automatic_archive_merge(tmp_path, monkeypatch):
         assert state["saved"] == 3 and state["pending"] == []
         assert keys <= set(z.namelist())
     assert k.restore(keys, "different", inputs) == keys
+
+
+def test_partition_worker_writes_where_parent_packages(tmp_path, monkeypatch):
+    monkeypatch.setattr(k, "ROOT", tmp_path)
+    monkeypatch.setenv("STAGE6_PART", "2")
+    monkeypatch.setattr(k, "signature", lambda: "test-signature")
+    site = k.partitions(json.loads(k.PLAN.read_text()))[1][0]
+    monkeypatch.setattr(sys, "argv", [str(k.SCRIPT), site])
+
+    def write_checkpoint(site, plan, sig):
+        k.save(dict(signature=sig, site=site, lead=30, status="catalog_gap"))
+
+    monkeypatch.setattr(k, "worker", write_checkpoint)
+    k.main()
+    key = f"{site}_30.npz"
+    assert (tmp_path / "stage6_part2" / key).is_file()
+    k.package({key}, "test-signature", evaluate_cohort=False)
+    with ZipFile(tmp_path / "dam_stage6_part2.zip") as z:
+        assert key in z.namelist()
+
+
+def test_recover_legacy_output_from_old_working_directory(tmp_path, monkeypatch):
+    monkeypatch.setattr(k, "ROOT", tmp_path)
+    k.configure_output("all")
+    k.save(dict(signature="legacy", site="test", lead=30, status="catalog_gap"))
+    k.configure_output("2")
+    assert k.restore({"test_30.npz"}, "current", tmp_path / "input", "legacy") == set()
+    assert (tmp_path / "stage6_part2" / "test_30.npz").is_file()
