@@ -222,3 +222,52 @@ def test_later_window_uses_full_stack_only_for_look_geometry(tmp_path, monkeypat
             min_window_epochs=4,
         )
     assert visits == ["incidence", "look"]
+
+
+def test_pilot_restores_365_and_stops_after_first_sbas_error(tmp_path, monkeypatch):
+    import run_s1_burst_insar
+    import run_sbas_2d
+    import shardara_transfer
+
+    plan = json.loads(k.PLAN.read_text())
+    site = "AR01217"
+    monkeypatch.setattr(k, "ROOT", tmp_path)
+    inputs = tmp_path / "inputs"
+    inputs.mkdir()
+    archived = inputs / f"{site}_365.npz"
+    original = dict(
+        site=site, lead=365, signature="old", cutoff="2023-01-01", status="ok"
+    )
+    np.savez(
+        archived,
+        result=json.dumps(original),
+        dates=np.arange("2022-12-01", "2022-12-05", dtype="datetime64[D]"),
+        edges=np.array([[0, 1]]),
+        pair_los=np.zeros((1, 1)),
+        pair_coh=np.zeros((1, 1)),
+    )
+    dates = sorted(plan[site]["files"])
+    calls = []
+
+    def build(*args, **kwargs):
+        args[7].mkdir()
+
+    def run(*args, date_window, **kwargs):
+        calls.append(date_window[1])
+        raise RuntimeError("test SBAS error")
+
+    monkeypatch.setattr(run_s1_burst_insar, "build_zarr_stack", build)
+    monkeypatch.setattr(
+        shardara_transfer,
+        "stack_dates",
+        lambda *args: np.array(dates, dtype="datetime64[D]"),
+    )
+    monkeypatch.setattr(run_sbas_2d, "run_orbit_sbas", run)
+    with pytest.raises(RuntimeError, match="test SBAS error"):
+        k.pilot(site, plan, "unit-test-fail-fast-AR01217", inputs, ("old",))
+    assert calls == [plan[site]["windows"]["180"]["stop"]]
+    with ZipFile(tmp_path / f"dam_stage6_pilot_{site}.zip") as z:
+        assert z.read(archived.name) == archived.read_bytes()
+        state = json.loads(z.read("state.json"))
+        assert state["saved"] == 1
+        assert set(state["pending"]) == {f"{site}_{h}.npz" for h in (180, 90, 30)}

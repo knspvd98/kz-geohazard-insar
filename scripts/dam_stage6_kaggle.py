@@ -16,7 +16,8 @@ SCRIPT = Path(__file__).resolve()
 # Prior runs used the same fixed geocoding reference for completed windows.
 # Keep their checkpoints when only the look-geometry lookup changed.
 LEGACY_SIGNATURES = {
-    "cd385b9b544f5bb6791b3ce942945c87da12ee8168f88ec2b09575cf0f8acd7b": (
+    "14255dd93f2f2dc28eed30fcf65f2d31c5f9fe5dcd1468b7ad4af94c9c71745b": (
+        "cd385b9b544f5bb6791b3ce942945c87da12ee8168f88ec2b09575cf0f8acd7b",
         "5bbfc110e2f82fa2c765cab9761b9b1ddd4e2cef14605299f8322fbdddfba1c9",
         "ed778cb105b18cb2dffe5fc1c01edc805068bfc8b979b02da3e08868a04329e1",
     ),
@@ -112,7 +113,7 @@ def save(row, **data):
     print(row["site"], row["lead"], row["status"], flush=True)
 
 
-def worker(site, plan, sig):
+def worker(site, plan, sig, *, fail_fast=False):
     import xarray as xr
     from shardara_transfer import stack_dates
     from run_s1_burst_insar import build_zarr_stack
@@ -148,6 +149,8 @@ def worker(site, plan, sig):
             or np.datetime64(stop) - np.datetime64(ds[-1]) > np.timedelta64(36, "D")
         ):
             save(dict(row, status="catalog_gap"))
+            if fail_fast:
+                raise ValueError(f"{site} {lead}: catalog_gap")
             continue
         todo.append((row, start, stop, ds))
     if not todo:
@@ -222,8 +225,12 @@ def worker(site, plan, sig):
                     raise
                 row["status"] = str(e)
             save(row, **a)
+            if fail_fast and row["status"] != "ok":
+                raise ValueError(f"{site} {lead}: {row['status']}")
             shutil.rmtree(sub)
         except Exception:
+            if fail_fast:
+                raise
             import traceback
 
             traceback.print_exc()
@@ -308,6 +315,41 @@ def configure_output(part):
     OUT.mkdir(exist_ok=True)
 
 
+def pilot(site, plan, sig, inputs, legacy):
+    global OUT, ARCHIVE
+    if site not in plan:
+        raise ValueError(f"Unknown pilot site: {site}")
+    OUT = ROOT / f"stage6_pilot_{site}"
+    ARCHIVE = ROOT / f"dam_stage6_pilot_{site}.zip"
+    OUT.mkdir(exist_ok=True)
+    keys = {f"{site}_{lead}.npz" for lead in LEADS}
+    missing = restore(keys, sig, inputs, legacy)
+    if f"{site}_365.npz" in missing:
+        raise RuntimeError(
+            f"{site}: attach the saved 365-day checkpoint before running"
+        )
+    print(f"{site} 365 restored; pending: {sorted(missing)}", flush=True)
+    package(keys, sig, evaluate_cohort=False)
+
+    def check_status(lead):
+        with np.load(OUT / f"{site}_{lead}.npz", allow_pickle=False) as data:
+            status = json.loads(str(data["result"]))["status"]
+        if status != "ok":
+            raise RuntimeError(f"{site} {lead}: {status}")
+
+    try:
+        for lead in (365, 180, 90, 30):
+            if f"{site}_{lead}.npz" not in missing:
+                check_status(lead)
+        if missing:
+            worker(site, plan[site], sig, fail_fast=True)
+        for lead in (180, 90, 30):
+            check_status(lead)
+        print(f"{site}: 180, 90 and 30 day windows passed", flush=True)
+    finally:
+        package(keys, sig, evaluate_cohort=False)
+
+
 def main():
     part = os.getenv("STAGE6_PART", "all")
     configure_output(part)
@@ -319,6 +361,9 @@ def main():
         worker(site, plan[site], sig)
         return
     inputs = Path("/kaggle/input")
+    if site := os.getenv("STAGE6_PILOT"):
+        pilot(site, plan, sig, inputs, legacy)
+        return
     all_keys = {f"{s}_{h}.npz" for s in plan for h in LEADS}
     if part == "merge":
         missing = restore(all_keys, sig, inputs, legacy)
