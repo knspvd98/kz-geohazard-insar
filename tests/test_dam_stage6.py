@@ -127,5 +127,98 @@ def test_recover_legacy_output_from_old_working_directory(tmp_path, monkeypatch)
     k.configure_output("all")
     k.save(dict(signature="legacy", site="test", lead=30, status="catalog_gap"))
     k.configure_output("2")
-    assert k.restore({"test_30.npz"}, "current", tmp_path / "input", "legacy") == set()
+    assert (
+        k.restore({"test_30.npz"}, "current", tmp_path / "input", ("legacy",)) == set()
+    )
     assert (tmp_path / "stage6_part2" / "test_30.npz").is_file()
+
+
+def test_later_window_uses_full_stack_only_for_look_geometry(tmp_path, monkeypatch):
+    import types
+
+    import insardev
+    import xarray as xr
+    import run_sbas_2d as sbas
+    import sbas_pairs
+
+    dates = pd.date_range("2020-01-01", periods=6, freq="12D")
+    data = xr.Dataset(
+        {"BPR": ("date", [0, 20, 30, 40, 50, 60])}, coords={"date": dates}
+    )
+    grid = xr.Dataset(
+        {"ele": (("y", "x"), np.zeros((2, 2)))}, coords={"x": [0, 8], "y": [0, 8]}
+    )
+    visits = []
+
+    class Geometry:
+        def __getitem__(self, keys):
+            return self
+
+        def downsample(self, step):
+            return self
+
+        def to_dataset(self):
+            return grid.assign(incidence=grid.ele)
+
+    class TestedLookGeometry(Exception):
+        pass
+
+    class Stack(dict):
+        def load(self, path):
+            return Stack({"burst": data})
+
+        def chunk2d(self, size):
+            return self
+
+        def psfunction(self):
+            assert self["burst"].sizes["date"] == 4
+            return xr.DataArray(np.ones(2))
+
+        def transform(self):
+            return Geometry()
+
+        def where(self, mask):
+            return self
+
+        def trend2d(self, covars, union):
+            return grid
+
+        def detrend(self, trend, strict):
+            return self
+
+        def incidence(self):
+            assert 0 in self["burst"].BPR.values
+            visits.append("incidence")
+            return Geometry()
+
+        def look(self):
+            assert 0 in self["burst"].BPR.values
+            visits.append("look")
+            raise TestedLookGeometry
+
+    def collect(stack, pairs, used, *args, **kwargs):
+        assert 0 not in stack["burst"].BPR.values
+        assert used == list(dates[2:].strftime("%Y-%m-%d"))
+        assert np.asarray(pairs).max() < 4
+        return grid, None, None
+
+    monkeypatch.setattr(insardev, "Stack", Stack)
+    monkeypatch.setitem(sys.modules, "rioxarray", types.ModuleType("rioxarray"))
+    distributed = types.ModuleType("dask.distributed")
+    distributed.Client = lambda **kwargs: types.SimpleNamespace(close=lambda: None)
+    monkeypatch.setitem(sys.modules, "dask.distributed", distributed)
+    monkeypatch.setattr(sbas_pairs, "collect_pairs", collect)
+    monkeypatch.setattr(
+        sbas_pairs, "trend_quality", lambda *args: (np.ones(4, bool), "test")
+    )
+    with pytest.raises(TestedLookGeometry):
+        sbas.run_orbit_sbas(
+            tmp_path / "stack.zarr",
+            {},
+            "test",
+            "ASC",
+            tmp_path,
+            date_window=("2020-01-25", "2020-03-01"),
+            min_window_epochs=4,
+        )
+    assert visits == ["incidence", "look"]

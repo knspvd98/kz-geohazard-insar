@@ -264,6 +264,7 @@ def run_orbit_sbas(
     resume_dir: Path | None = None,
     source_hash: str | None = None,
     date_window: tuple[str, str] | None = None,
+    min_window_epochs: int = 10,
 ) -> dict[str, Any]:
     """Run full 16 m SBAS inversion on one geocoded Zarr stack."""
     logging.getLogger("distributed").setLevel(logging.CRITICAL)
@@ -278,11 +279,12 @@ def run_orbit_sbas(
     client = Client(n_workers=2, threads_per_worker=2, memory_limit="10GB", silence_logs="CRITICAL")
     try:
         stack = Stack().load(str(zarr_dir)).chunk2d("8MB")
+        full_stack = stack
         if date_window is not None:
             # Select before PS screening, atmospheric fitting and pair formation.
             start, stop = date_window
             stack = Stack({k: stack[k].sel(date=slice(start, stop)) for k in stack.keys()})
-            if any(stack[k].sizes["date"] < 10 for k in stack.keys()):
+            if any(stack[k].sizes["date"] < min_window_epochs for k in stack.keys()):
                 raise ValueError(f"Insufficient acquisitions in {date_window}")
         burst_keys = sorted(stack.keys())
         multi_burst = len(burst_keys) > 1
@@ -337,16 +339,23 @@ def run_orbit_sbas(
         )
         print(f"  Interferograms and unwrapping done in {time.perf_counter()-t_ifg:.1f}s")
 
-        # Geometry on exact same downsampled grid
+        # The static look geometry needs the geocoding reference (BPR=0).
+        # It is independent of the acquisitions used for inversion.
+        geometry_stack = stack
+        if date_window is not None and any(
+            "BPR" in stack[key] and not np.any(stack[key]["BPR"].values == 0)
+            for key in burst_keys
+        ):
+            geometry_stack = full_stack
         inc_da = (
-            stack.incidence().downsample(downsample_m).dissolve().to_dataset()["incidence"].compute()
+            geometry_stack.incidence().downsample(downsample_m).dissolve().to_dataset()["incidence"].compute()
             if multi_burst
-            else stack.incidence().downsample(downsample_m).to_dataset()["incidence"].compute()
+            else geometry_stack.incidence().downsample(downsample_m).to_dataset()["incidence"].compute()
         )
         look_da = (
-            stack.look().downsample(downsample_m).dissolve().to_dataset()["look"].compute()
+            geometry_stack.look().downsample(downsample_m).dissolve().to_dataset()["look"].compute()
             if multi_burst
-            else stack.look().downsample(downsample_m).to_dataset()["look"].compute()
+            else geometry_stack.look().downsample(downsample_m).to_dataset()["look"].compute()
         )
         ele_ds = (
             stack.transform()[["ele"]].downsample(downsample_m).dissolve().to_dataset()["ele"].compute()

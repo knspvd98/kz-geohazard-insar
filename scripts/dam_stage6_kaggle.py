@@ -13,10 +13,13 @@ OUT = ROOT / "stage6"
 ARCHIVE = ROOT / "dam_stage6.zip"
 PLAN = DATA / "plan.json"
 SCRIPT = Path(__file__).resolve()
-# ab93a5c used the entire launcher for the signature. The worker and
-# its scientific inputs are identical for this specific fingerprint.
+# Prior runs used the same fixed geocoding reference for completed windows.
+# Keep their checkpoints when only the look-geometry lookup changed.
 LEGACY_SIGNATURES = {
-    "ed778cb105b18cb2dffe5fc1c01edc805068bfc8b979b02da3e08868a04329e1": "5bbfc110e2f82fa2c765cab9761b9b1ddd4e2cef14605299f8322fbdddfba1c9",
+    "cd385b9b544f5bb6791b3ce942945c87da12ee8168f88ec2b09575cf0f8acd7b": (
+        "5bbfc110e2f82fa2c765cab9761b9b1ddd4e2cef14605299f8322fbdddfba1c9",
+        "ed778cb105b18cb2dffe5fc1c01edc805068bfc8b979b02da3e08868a04329e1",
+    ),
 }
 
 
@@ -66,11 +69,9 @@ def valid(data, sig, key):
         return False
 
 
-def restore(keys, sig, inputs, legacy=None):
+def restore(keys, sig, inputs, legacy=()):
     def compatible(data, key):
-        return valid(data, sig, key) or (
-            legacy is not None and valid(data, legacy, key)
-        )
+        return valid(data, sig, key) or (any(valid(data, old, key) for old in legacy))
 
     pending = set(keys)
     old_output = OUT.parent / "stage6"
@@ -191,6 +192,7 @@ def worker(site, plan, sig):
                 checkpoint_dir=pairs,
                 source_hash=sig,
                 date_window=(start, stop),
+                min_window_epochs=4,
             )
             with xr.open_dataset(sub / f"{site}_{orbit}_sbas_8m.nc") as dataset:
                 a = s5.dt.extract_pairs(dataset, trace, cfg, pairs)
@@ -311,7 +313,7 @@ def main():
     configure_output(part)
     plan = json.loads(PLAN.read_text())
     sig = signature()
-    legacy = LEGACY_SIGNATURES.get(sig)
+    legacy = LEGACY_SIGNATURES.get(sig, ())
     if len(sys.argv) > 1:
         site = sys.argv[1]
         worker(site, plan[site], sig)

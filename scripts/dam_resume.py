@@ -13,6 +13,13 @@ from merge_dam_transfer import archive_path
 # Only these exact builds share afb2d63's orbit inputs and numerical processing.
 # A change to a hashed script or a site's bank file invalidates the alias.
 COMPATIBLE = {
+    # Completed runs already had their reference available for look geometry.
+    "bc2ace00c66ed515": "f0d514c24e2c1b0a",
+    "f83f92592deb083e": "c19f477f5f9f00da",
+    "4e620506bbac3582": "9c4f02c78163ea0e",
+    "40b6610c6f32e9d2": "9038999aa8fe3c5e",
+    "661f6b5f6af02e43": "6857990af7dbe8f2",
+    "3fc997999f6381d4": "c2108d526591d61d",
     "2c64e40ebb7cf41d": "f0d514c24e2c1b0a",
     "a0214af7c842e046": "c19f477f5f9f00da",
     "8eb16ec960141554": "9c4f02c78163ea0e",
