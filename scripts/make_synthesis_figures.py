@@ -104,12 +104,12 @@ def make_fig8_stage11() -> None:
     # Direct annotation for 1/7 Lake Kimble Dam
     ax2.annotate(
         "Lake Kimble (1/7):\n35.9 → 10.8 → 3.6\n(2-win: 0.99)",
-        xy=(0, 3.59),
-        xytext=(0.05, 50),
+        xy=(0, 38.0),
+        xytext=(0.03, 73),
         fontsize=6.7,
         color="#0f172a",
         bbox=dict(boxstyle="round,pad=0.28", facecolor="#f8fafc", edgecolor="#cbd5e1", linewidth=0.7),
-        arrowprops=dict(arrowstyle="->", color="#475569", lw=0.8, connectionstyle="arc3,rad=0.12"),
+        arrowprops=dict(arrowstyle="->", color="#475569", lw=0.85, connectionstyle="arc3,rad=0.08"),
     )
 
     ax2.axhline(20, color="#64748b", linestyle=":", linewidth=0.95)
@@ -117,7 +117,7 @@ def make_fig8_stage11() -> None:
 
     ax2.set_xticks(kx)
     ax2.set_xticklabels([f"{k}\nfailures" for k in k_labels], fontsize=8)
-    ax2.set_ylim(-2, 146)
+    ax2.set_ylim(-4, 150)
     ax2.set_ylabel("False-alarm rate (episodes / 100 dam-yr)", fontsize=9.2, color="#0f172a", fontweight="semibold")
     ax2.set_title("B. Rolling FAR vs. confirmed failures detected (lag = 11)", fontsize=9.8, fontweight="bold", color="#0f172a", pad=10, loc="left")
     ax2.legend(frameon=True, facecolor="white", edgecolor="#cbd5e1", fontsize=6.4, ncol=1, loc="upper left")
@@ -200,7 +200,7 @@ def make_fig9_stage12() -> None:
 
     ax1.set_xticks(gx)
     ax1.set_xticklabels([lbl for _, lbl in subcohorts], fontsize=8.3)
-    ax1.set_ylim(0.05, 1.15)
+    ax1.set_ylim(0.05, 1.24)
     ax1.set_ylabel("ROC-AUC (95% bootstrap CI)", fontsize=9.2, color="#0f172a", fontweight="semibold")
     ax1.set_title("A. Channel ablation by mechanism (lead = 1 d)", fontsize=9.8, fontweight="bold", color="#0f172a", pad=10, loc="left")
     ax1.legend(frameon=True, facecolor="white", edgecolor="#cbd5e1", fontsize=6.5, ncol=2, loc="upper left")
