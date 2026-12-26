@@ -171,11 +171,20 @@ def check_v2_archived_numbers(repo_dir: Path) -> list[str]:
 
         with s11_pms.open() as f:
             for r in csv.DictReader(f):
+                if r["subset"] == "strict_primary_geotech" and r["n_cases"] != "23":
+                    errors.append(f"primary_mech_sensitivity.csv: strict_primary_geotech n_cases={r['n_cases']} != 23")
                 for m in ("M0", "M2", "M4"):
                     for col in (f"{m}_auc", f"{m}_ci_lo", f"{m}_ci_hi"):
                         tok = f"{float(r[col]):.3f}"
                         if tok not in supp_tex:
                             errors.append(f"supplementary.tex: missing Table S8 {r['subset']} {col} value '{tok}'")
+        for label, tok in [
+            ("Table S8 strict_primary_geotech 23/98", "23 / 98"),
+            ("Table S8 GEOTECH_MECHS criterion", "GEOTECH\\_MECHS"),
+            ("Table S8 script reference", "compute\\_"),
+        ]:
+            if tok not in supp_tex:
+                errors.append(f"supplementary.tex: missing {label} token '{tok}'")
 
     s11_loo = res_dir / "stage11_sbas_variance" / "confirmed_failures_7_loo.csv"
     if s11_loo.exists():

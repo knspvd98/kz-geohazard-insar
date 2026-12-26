@@ -58,12 +58,12 @@ To keep the main manuscript free of internal workflow numbering while preserving
     \texttt{stage5\_transfer/} & Anomaly repeatability and mechanism holdouts & Sections 2, 4.1; Fig.\ 3 \\
     \texttt{stage6\_us\_pilot/} & Initial US pilot ($n=33$) and length-confounding audit & Sections 2, 4.2; Table 2; Fig.\ 4 \\
     \texttt{stage7\_us\_external/} & Blinded 1:3 matched 148-dam US validation & Sections 2, 4.2--4.3; Tables 3--6; Figs.\ 5--7; S1--S3 \\
-    \texttt{stage11\_sbas\_variance/} & Missing-epoch variance bias and $M_0$--$M_5$ correction & Sections 3.2, 4.3; Fig.\ 8; S4 (Tables S2--S3) \\
+    \texttt{stage11\_sbas\_variance/} & Missing-epoch variance bias and $M_0$--$M_5$ correction & Sections 3.2, 4.3; Fig.\ 8; S4 (Tables S2--S3); S9 (Table S8) \\
     \texttt{followup/stage9/} & Frozen 82-dam multiphysics holdout transfer audit & Section 5; S5 (Table S4) \\
     \texttt{followup/stage10/} & External 33-site tailings facility validation & Section 5; S6 (Table S5) \\
     \texttt{stage12\_multiphysics\_pilot/} & Pre-event 49-dam multiphysics ablation & Section 5; Fig.\ 9; S7 (Table S6) \\
     \texttt{stage13\_ps\_ccd\_water\_dams/} & Automated-polygon PS-InSAR, 2D SBAS, and CCD pass & S8 (comparison note) \\
-    \texttt{large\_dams\_verified/} & Manually verified $z=17$--$19$ forensic audits & Section 6; Table 7; Figs.\ 10--11; S8 (Figs.\ S1--S2) \\
+    \texttt{large\_dams\_verified/} & Manually verified $z=17$--$19$ forensic audits & Section 6; Table 7; Figs.\ 10--11; S8 (Table S7; Figs.\ S1--S2) \\
     \bottomrule
   \end{tabular}}
 \end{table}
@@ -75,7 +75,7 @@ All confirmatory US candidates were drawn from USACE NID satisfactory Earth dams
 Automatic crest tracing combined a shoreline-contour extraction step with a downstream-drop ridge detector using NAIP optical imagery, Sentinel-2 NDVI water gating, and USGS 3DEP elevation models \citep{usgs_3dep}. An independent secondary tracer audited $n=\SsevenGeomAuditN$ randomly sampled embankments (median inter-method centerline offset \SsevenGeomOffsetMed~m). Every passing candidate ($n=\SsevenPreflightN$) underwent a single-scene Sentinel-1 SLC burst preflight check confirming successful geocoding and zero bounding-box overlap failures. Following 1:3 matching on crest length ($\pm 25\%$), orbit direction, and calendar season ($\pm 0$~d), locked burst file lists were frozen in a label-free plan archive (\SsevenNPlanned{} dams: \SsevenNGeoCases{} geotechnical cases, \SsevenNHydroCases{} overtopping controls, 111 matched controls).
 
 \section{Confirmatory Window Completeness and Pre-Event Verification}
-Across \SsevenNPlanned{} planned dams (447 orbit-window jobs across three 180-day SBAS networks ending 365~d, 180~d, and 30~d before each evaluation date $t_c$), 445/447 completed cleanly and 2 missing catalog scenes affected a single matched control dam (\texttt{S7\_0328}). Zero SBAS inversion failures occurred across the cohort, and automated auditing confirmed \SsevenNFutureLeaks{} acquisitions or interferometric pairs dated after each dam's decision cutoff.
+Across \SsevenNPlanned{} planned dams (447 orbit-window jobs across three 180-day SBAS networks ending 365~d, 180~d, and 30~d before each evaluation date $t_e$; pre-event cutoff $t_c = t_e - 30$~d), 445/447 completed cleanly and 2 missing catalog scenes affected a single matched control dam (\texttt{S7\_0328}). Zero SBAS inversion failures occurred across the cohort, and automated auditing confirmed \SsevenNFutureLeaks{} acquisitions or interferometric pairs dated after each dam's decision cutoff.
 
 \section{Missingness Bounds and Subgroup Sensitivity}
 Table~\ref{tab:s7sens} reproduces the full subgroup sensitivity slice comparison for $\Delta\mathrm{ROC\text{-}AUC}$ ($C_{30,\mathrm{fixed}\,M} - V_{30,\mathrm{fixed}\,M}$) on the fixed-$M$ subset ($n=\SsevenNFM$: \SsevenNFMPos{} cases, \SsevenNFMNeg{} controls). Because \SsevenAbstainedPct\% of dams in the primary geotechnical stratum lacked six coherent non-overlapping 25~m centers, Manski worst-case bounds span $[\SsevenManskiMin, \SsevenManskiMax]$.
@@ -88,7 +88,7 @@ Table~\ref{tab:s7sens} reproduces the full subgroup sensitivity slice comparison
 \end{table}
 
 \section{Operational False-Alarm Rates at $k/7$ Failures and LOO Audit}
-Table~\ref{tab:s11far} summarizes exact rolling false-alarm rates (lag-11, episodes per 100 dam-years) at \emph{in-sample} thresholds detecting $k/7$ confirmed US failures under unconfirmed ($111.46$ control dam-years) and 2-window confirmation (50~m tolerance; $101.19$ control dam-years) control rules, clearly distinct from the $209.94$ single-window control dam-years in Main Table~6. At $1/7$ (Lake Kimble Dam), unconfirmed episode counts are $40$ ($M_0$), $12$ ($M_2$), and $4$ ($M_4$), while 2-window confirmed episode counts are $22$ ($M_0$), $3$ ($M_2$), and $1$ ($M_4$). Because equivalent continuous pre-failure multi-window stacks were unavailable for the 7 failure cases, true-positive sensitivity under 2-window confirmation was not tested prospectively.
+Table~\ref{tab:s11far} summarizes exact rolling false-alarm rates (lag-11 rolling pairs, i.e., window pairs separated by 11 monthly steps, or 330 days; episodes per 100 dam-years) at \emph{in-sample} thresholds detecting $k/7$ confirmed US failures under unconfirmed ($111.46$ control dam-years) and 2-window confirmation (50~m tolerance; $101.19$ control dam-years) control rules, clearly distinct from the $209.94$ single-window control dam-years in Main Table~6. At $1/7$ (Lake Kimble Dam), unconfirmed episode counts are $40$ ($M_0$), $12$ ($M_2$), and $4$ ($M_4$), while 2-window confirmed episode counts are $22$ ($M_0$), $3$ ($M_2$), and $1$ ($M_4$). Because equivalent continuous pre-failure multi-window stacks were unavailable for the 7 failure cases, true-positive sensitivity under 2-window confirmation was not tested prospectively.
 
 \begin{table}[htbp]
   \centering
@@ -241,11 +241,13 @@ Table~\ref{tab:s7coverage} summarizes the heterogeneous Sentinel-1 sensor modali
 \end{figure}
 
 \section{Primary-Mechanism Sensitivity Analysis}
-Because a dam enters the confirmatory geotechnical stratum if a geotechnical mechanism appears among its top two reported mechanisms, the 34 cases include 27 non-failure incidents and 7 confirmed failures; by primary mechanism (\texttt{incident\_mech\_1}), two failures (Baxley 501, Crawford Pond) are coded as overtopping and one (Wright) as debris clogging. Table~\ref{tab:s8mech} reports ROC-AUC with 5{,}000-resample stratified bootstrap 95\% confidence intervals from \texttt{results/\allowbreak stage11\_\allowbreak sbas\_\allowbreak variance/\allowbreak primary\_\allowbreak mech\_\allowbreak sensitivity.csv} as non-geotechnical primary codes and non-failure incidents are successively removed. Note that the pure-primary geotechnical failure subset ($n=4$: Weso Creek, Mlsna, Lake Kimble, Lake Darpo) is very small and includes Hurricane Florence clustering in South Carolina, so those estimates carry wide uncertainty.
+{\sloppy
+Because a dam enters the confirmatory geotechnical stratum if a geotechnical mechanism appears among its top two reported mechanisms, the 34 cases include 27 non-failure incidents and 7 confirmed failures; by primary mechanism (\texttt{incident\_mech\_1}), two failures (Baxley 501, Crawford Pond) are coded as overtopping and one (Wright) as debris clogging. Using the exact \texttt{GEOTECH\_MECHS} set defined in \texttt{scripts/\allowbreak dam\_\allowbreak stage7\_\allowbreak cohort.py} (\texttt{piping}, \texttt{excessive/\allowbreak increased seepage}, \texttt{slope stability}, \texttt{sliding}, \texttt{sinkhole}, \texttt{cracking}, \texttt{foundation deficiency}, \texttt{abutment failure}, \texttt{landslide}, \texttt{erosion}), 23 of 34 cases have a strictly geotechnical primary mechanism (the 11 excluded non-\texttt{GEOTECH\_MECHS} codes comprise overtopping, debris clogging, spillway chute/pipe failure, high reservoir level, animal activity, and accident/misoperation). Table~\ref{tab:s8mech} reports ROC-AUC with 5{,}000-resample stratified bootstrap 95\% confidence intervals generated by \texttt{scripts/\allowbreak compute\_\allowbreak primary\_\allowbreak mech\_\allowbreak sensitivity.py} (\texttt{seed=42}) and archived at \texttt{results/\allowbreak stage11\_\allowbreak sbas\_\allowbreak variance/\allowbreak primary\_\allowbreak mech\_\allowbreak sensitivity.csv} as non-geotechnical primary codes and non-failure incidents are successively removed. Note that these nested subsets are small, overlapping, and uncertain; in particular, the pure-primary geotechnical failure subset ($n=4$: Weso Creek, Mlsna, Lake Kimble, Lake Darpo) includes Hurricane Florence clustering in South Carolina, precluding firm inference.
+\par}
 
 \begin{table}[H]
   \centering
-  \caption{Primary-mechanism sensitivity analysis comparing $M_0$, $M_2$, and $M_4$ against the 98 matched geotechnical controls (5{,}000-resample stratified bootstrap 95\% CIs).}
+  \caption{Primary-mechanism sensitivity analysis comparing $M_0$, $M_2$, and $M_4$ against the 98 matched geotechnical controls using the exact \texttt{GEOTECH\_MECHS} criterion (5{,}000-resample stratified bootstrap 95\% CIs).}
   \label{tab:s8mech}
   \small
   \resizebox{\textwidth}{!}{%
@@ -255,7 +257,7 @@ Because a dam enters the confirmatory geotechnical stratum if a geotechnical mec
     \midrule
     All geotechnical & 34 / 98 & 0.610 [0.502, 0.713] & 0.592 [0.483, 0.697] & 0.605 [0.496, 0.711] \\
     Excluding 3 disputed failures & 31 / 98 & 0.620 [0.514, 0.722] & 0.601 [0.490, 0.707] & 0.604 [0.495, 0.708] \\
-    Strictly geotechnical primary mechanism & 24 / 98 & 0.629 [0.520, 0.735] & 0.611 [0.495, 0.725] & 0.616 [0.505, 0.725] \\
+    Strictly geotechnical primary mechanism & 23 / 98 & 0.617 [0.503, 0.731] & 0.596 [0.475, 0.720] & 0.602 [0.484, 0.718] \\
     Confirmed failures & 7 / 98 & 0.695 [0.442, 0.897] & 0.679 [0.439, 0.875] & 0.748 [0.500, 0.932] \\
     Pure-primary geotechnical failures & 4 / 98 & 0.839 [0.681, 0.972] & 0.816 [0.645, 0.980] & 0.844 [0.684, 0.995] \\
     \bottomrule
@@ -264,7 +266,7 @@ Because a dam enters the confirmatory geotechnical stratum if a geotechnical mec
 
 \section{Reproducibility and Archived Outputs}
 {\raggedright
-Seven core processing modules remain unchanged relative to the frozen reference build: \texttt{dam\_stage6.py}, \texttt{dam\_stage5.py}, \texttt{dam\_transfer.py}, \texttt{run\_s1\_burst\_insar.py}, \texttt{run\_sbas\_2d.py}, \texttt{sbas\_pairs.py}, and \texttt{shardara\_transfer.py}. The nine network-variance, multiphysics, and PS/CCD scripts are archived directly under \texttt{scripts/}: \texttt{run\_stage11\_step1\_variance.py}, \texttt{run\_stage11\_step1\_epoch\_drop.py}, \texttt{run\_stage11\_forensic\_figure.py}, \texttt{build\_pilot\_cohort.py}, \texttt{fetch\_hydro.py}, \texttt{fetch\_eo\_channels.py}, \texttt{evaluate\_pilot.py}, \texttt{analyze\_ps\_ccd.py}, and \texttt{launch\_ps\_ccd\_kaggle.py} (configurable via \texttt{CRESTGUARD\_WORK\_ROOT}). Macros and tables are generated by \texttt{scripts/build\_paper\_assets.py}, synthesis figures by \texttt{scripts/make\_synthesis\_figures.py}, polygon and forensic outputs by \texttt{scripts/build\_verified\_polygons.py} and \texttt{scripts/recompute\_and\_plot\_journal.py}, and numerical consistency is checked automatically by \texttt{scripts/\allowbreak verify\_manuscript\_numbers.py}. All code and summary archives listed in Table~\ref{tab:s0crosswalk} are hosted at \url{https://github.com/knspvd98/crestguard}.
+Seven core processing modules remain unchanged relative to the frozen reference build: \texttt{dam\_stage6.py}, \texttt{dam\_stage5.py}, \texttt{dam\_transfer.py}, \texttt{run\_s1\_burst\_insar.py}, \texttt{run\_sbas\_2d.py}, \texttt{sbas\_pairs.py}, and \texttt{shardara\_transfer.py}. The ten network-variance, sensitivity, multiphysics, and PS/CCD scripts are archived directly under \texttt{scripts/}: \texttt{run\_stage11\_step1\_variance.py}, \texttt{run\_stage11\_step1\_epoch\_drop.py}, \texttt{run\_stage11\_forensic\_figure.py}, \texttt{compute\_primary\_mech\_sensitivity.py}, \texttt{build\_pilot\_cohort.py}, \texttt{fetch\_hydro.py}, \texttt{fetch\_eo\_channels.py}, \texttt{evaluate\_pilot.py}, \texttt{analyze\_ps\_ccd.py}, and \texttt{launch\_ps\_ccd\_kaggle.py} (configurable via \texttt{CRESTGUARD\_WORK\_ROOT}). Macros and tables are generated by \texttt{scripts/build\_paper\_assets.py}, synthesis figures by \texttt{scripts/make\_synthesis\_figures.py}, polygon and forensic outputs by \texttt{scripts/build\_verified\_polygons.py} and \texttt{scripts/recompute\_and\_plot\_journal.py}, and numerical consistency is checked automatically by \texttt{scripts/\allowbreak verify\_manuscript\_numbers.py}. All code and summary archives listed in Table~\ref{tab:s0crosswalk} are hosted at \url{https://github.com/knspvd98/crestguard}.
 \par}
 
 \bibliographystyle{plainnat}
