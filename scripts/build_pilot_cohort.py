@@ -24,6 +24,12 @@ S11_CSV = WORK_ROOT / "dam_stage11_sbas_variance" / "cohort_variance_features.cs
 P2_MANIFEST = WORK_ROOT / "water_dams_forensic" / "phase2" / "phase2_manifest.json"
 P2_METRICS = WORK_ROOT / "water_dams_forensic" / "phase2" / "phase2_metrics.csv"
 
+if not S11_CSV.exists():
+    S11_CSV = R / "results/stage11_sbas_variance/cohort_variance_features.csv"
+if not P2_MANIFEST.exists() and not P2_METRICS.exists():
+    P2_MANIFEST = R / "results/stage12_multiphysics_pilot/global_geometry.json"
+    P2_METRICS = R / "results/followup/water_dams/phase2_metrics.csv"
+
 # Sardoba A..H crest waypoints from R/scripts/run_stage1_sardoba_geomechanics.py
 SARDOBA_WAYPOINTS = [
     ("A", 68.4383, 40.2950),

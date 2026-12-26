@@ -2,7 +2,7 @@
 """Step 3 (Fast Parallel): Fetch Channels 2 & 3 from Microsoft Planetary Computer STAC.
 
 - Global scene-level ThreadPoolExecutor(max_workers=24) for ~15-20x speedup over per-site sequential reads.
-- Strict causality: obs_date < event_date in cache; for lead in {1, 7, 30}, only obs_date <= event_date - lead.
+- Observation date rule: obs_date < event_date in cache; for lead in {1, 7, 30}, only obs_date <= event_date - lead.
 """
 from __future__ import annotations
 
@@ -307,7 +307,7 @@ def select_ls_scenes(items: list[dict], ev_date: date, max_n: int = 10) -> list[
     return sorted(older + recent, key=lambda x: x["properties"]["datetime"])[:max_n]
 
 
-def process_s1_scene(site: str, grid: dict, dry_corridor: np.ndarray, roi_mask: np.ndarray, it: dict) -> dict | None:
+def process_s1_scene(site: str, grid: dict, corridor: np.ndarray, roi_mask: np.ndarray, it: dict) -> dict | None:
     dt = it["properties"]["datetime"][:10]
     vv = read_asset_to_grid(it["assets"]["vv"]["href"], grid, Resampling.bilinear)
     vh = read_asset_to_grid(it["assets"]["vh"]["href"], grid, Resampling.bilinear)
@@ -319,11 +319,11 @@ def process_s1_scene(site: str, grid: dict, dry_corridor: np.ndarray, roi_mask: 
     vv_db = 10.0 * np.log10(np.maximum(vv, 1e-6))
     vh_db = 10.0 * np.log10(np.maximum(vh, 1e-6))
     water_frac = float(np.mean(vv_db[valid_roi] < -15.5))
-    valid_dry = dry_corridor & np.isfinite(vv) & (vv > 0) & np.isfinite(vh) & (vh > 0)
-    if int(valid_dry.sum()) < 5:
+    valid_corridor = corridor & np.isfinite(vv) & (vv > 0) & np.isfinite(vh) & (vh > 0)
+    if int(valid_corridor.sum()) < 5:
         return None
-    vv_d = vv_db[valid_dry]
-    vhvv_d = vh_db[valid_dry] - vv_d
+    vv_d = vv_db[valid_corridor]
+    vhvv_d = vh_db[valid_corridor] - vv_d
     return {
         "date": dt,
         "rel_orbit": it["properties"].get("sat:relative_orbit"),
@@ -333,20 +333,20 @@ def process_s1_scene(site: str, grid: dict, dry_corridor: np.ndarray, roi_mask: 
         "dam_vv_p95": round(float(np.percentile(vv_d, 95)), 4),
         "dam_vhvv_med": round(float(np.median(vhvv_d)), 4),
         "dam_vhvv_contrast": round(float(np.percentile(vhvv_d, 95) - np.median(vhvv_d)), 4),
-        "n_dry_px": int(valid_dry.sum()),
+        "n_corridor_px": int(valid_corridor.sum()),
     }
 
 
-def process_s2_scene(site: str, grid: dict, dry_corridor: np.ndarray, roi_mask: np.ndarray, it: dict) -> dict | None:
+def process_s2_scene(site: str, grid: dict, corridor: np.ndarray, roi_mask: np.ndarray, it: dict) -> dict | None:
     dt = it["properties"]["datetime"][:10]
     bad_scl = [0, 1, 3, 8, 9, 10, 11]
     scl = read_asset_to_grid(it["assets"]["SCL"]["href"], grid, Resampling.nearest)
     if scl is None:
         return None
     clear = np.isfinite(scl) & (~np.isin(scl.astype(np.int32), bad_scl))
-    clear_dry = clear & dry_corridor
-    n_corr_tot = max(1, int(dry_corridor.sum()))
-    if float(clear_dry.sum()) / float(n_corr_tot) < 0.50:
+    clear_corridor = clear & corridor
+    n_corr_tot = max(1, int(corridor.sum()))
+    if float(clear_corridor.sum()) / float(n_corr_tot) < 0.50:
         return None
     b04 = read_asset_to_grid(it["assets"]["B04"]["href"], grid, Resampling.bilinear)
     b08 = read_asset_to_grid(it["assets"]["B08"]["href"], grid, Resampling.bilinear)
@@ -354,7 +354,7 @@ def process_s2_scene(site: str, grid: dict, dry_corridor: np.ndarray, roi_mask: 
     b11 = read_asset_to_grid(it["assets"]["B11"]["href"], grid, Resampling.bilinear)
     if any(x is None for x in (b04, b08, b8a, b11)):
         return None
-    valid = clear_dry & np.isfinite(b04) & np.isfinite(b08) & np.isfinite(b8a) & np.isfinite(b11)
+    valid = clear_corridor & np.isfinite(b04) & np.isfinite(b08) & np.isfinite(b8a) & np.isfinite(b11)
     if int(valid.sum()) < 5:
         return None
     r04, r08, r8a, r11 = b04[valid], b08[valid], b8a[valid], b11[valid]
@@ -371,7 +371,7 @@ def process_s2_scene(site: str, grid: dict, dry_corridor: np.ndarray, roi_mask: 
     return {
         "date": dt,
         "cloud_cover": round(float(it["properties"].get("eo:cloud_cover", -1)), 2),
-        "clear_frac_dry": round(float(clear_dry.sum()) / float(n_corr_tot), 3),
+        "clear_frac_corridor": round(float(clear_corridor.sum()) / float(n_corr_tot), 3),
         "ndmi_med": round(float(np.median(ndmi)), 5),
         "ndmi_contrast": round(float(np.percentile(ndmi, 95) - np.median(ndmi)), 5),
         "ndvi_med": round(float(np.median(ndvi)), 5),
@@ -379,16 +379,16 @@ def process_s2_scene(site: str, grid: dict, dry_corridor: np.ndarray, roi_mask: 
         "bsi_med": round(float(np.median(bsi)), 5),
         "bsi_contrast": round(float(np.percentile(bsi, 95) - np.median(bsi)), 5),
         "water_frac": None if not np.isfinite(s2_water) else round(s2_water, 5),
-        "n_dry_px": int(len(ndmi)),
+        "n_corridor_px": int(len(ndmi)),
     }
 
 
-def process_ls_scene(site: str, grid: dict, dry_corridor: np.ndarray, it: dict) -> dict | None:
+def process_ls_scene(site: str, grid: dict, corridor: np.ndarray, it: dict) -> dict | None:
     dt = it["properties"]["datetime"][:10]
     lw = read_asset_to_grid(it["assets"]["lwir11"]["href"], grid, Resampling.bilinear)
     if lw is None:
         return None
-    valid = dry_corridor & np.isfinite(lw) & (lw > 0)
+    valid = corridor & np.isfinite(lw) & (lw > 0)
     if "qa_pixel" in it["assets"]:
         qa = read_asset_to_grid(it["assets"]["qa_pixel"]["href"], grid, Resampling.nearest)
         if qa is not None:
@@ -409,7 +409,7 @@ def process_ls_scene(site: str, grid: dict, dry_corridor: np.ndarray, it: dict) 
         "lst_med_c": round(med_t, 3),
         "lst_p05_c": round(p05_t, 3),
         "lst_cold_contrast": round(med_t - p05_t, 3),
-        "n_dry_px": int(len(temp_c)),
+        "n_corridor_px": int(len(temp_c)),
     }
 
 
@@ -421,20 +421,9 @@ def plan_site(site_rec: dict) -> dict:
     s_end = (ev_date - timedelta(days=1)).isoformat()
     grid = build_grid_and_masks(site_rec)
 
-    jrc_items = stac_search({"collections": ["jrc-gsw"], "bbox": grid["bbox_ll"], "limit": 5})
-    jrc_ok = False
-    perm = np.zeros((grid["height"], grid["width"]), dtype=bool)
-    if jrc_items and jrc_items[0]["assets"].get("occurrence", {}).get("href"):
-        arr = read_asset_to_grid(jrc_items[0]["assets"]["occurrence"]["href"], grid, Resampling.nearest)
-        if arr is not None:
-            perm = np.isfinite(arr) & (arr >= 50.0) & (arr <= 100.0)
-            jrc_ok = True
-
-    dry_corridor = grid["corridor_mask"] & (~perm)
-    fallback_dry = False
-    if int(dry_corridor.sum()) < 10:
-        dry_corridor = grid["corridor_mask"]
-        fallback_dry = True
+    # Fixed footprint for every cutoff. The historical occurrence raster
+    # can contain observations acquired after an incident.
+    corridor = grid["corridor_mask"]
 
     s1_items = stac_search({"collections": ["sentinel-1-rtc"], "bbox": grid["bbox_ll"], "datetime": f"{s_start}T00:00:00Z/{s_end}T23:59:59Z", "limit": 100})
     s1_sel, s1_meta = select_s1_scenes(s1_items, ev_date, max_n=18)
@@ -453,9 +442,7 @@ def plan_site(site_rec: dict) -> dict:
         "incident_date": ev_str,
         "cohort": site_rec["cohort"],
         "grid": grid,
-        "dry_corridor": dry_corridor,
-        "jrc_ok": jrc_ok,
-        "fallback_dry": fallback_dry,
+        "corridor": corridor,
         "s1_meta": s1_meta,
         "s1_sel": s1_sel,
         "s2_sel": s2_sel,
@@ -491,7 +478,8 @@ def compute_eo_features(c: dict) -> list[dict]:
     s2_obs = c.get("s2_obs", [])
     ls_obs = c.get("ls_obs", [])
     for o in s1_obs + s2_obs + ls_obs:
-        assert o["date"] < ev_str
+        if o["date"] >= ev_str:
+            raise ValueError(f"{site}: observation on or after incident")
 
     rows = []
     for lead in (1, 7, 30):
@@ -500,11 +488,11 @@ def compute_eo_features(c: dict) -> list[dict]:
             "site": site,
             "lead_days": lead,
             "cutoff_date": t_cut.isoformat(),
-            "jrc_ok": c.get("jrc_ok", False),
-            "n_dry_px": c.get("n_dry_corridor_px", 0),
-            "n_s1_total": len(s1_obs),
-            "n_s2_total": len(s2_obs),
-            "n_ls_total": len(ls_obs),
+            "mask_policy": c["mask_policy"],
+            "n_corridor_px": c["n_corridor_px"],
+            "n_s1_total": sum(o["date"] <= t_cut.isoformat() for o in s1_obs),
+            "n_s2_total": sum(o["date"] <= t_cut.isoformat() for o in s2_obs),
+            "n_ls_total": sum(o["date"] <= t_cut.isoformat() for o in ls_obs),
             "ls_eligible": bool(c.get("ls_eligible", False)),
         }
         w_val, w_z, n_s1w = causal_z(s1_obs, "water_frac", t_cut, 30, base_start)
@@ -551,6 +539,9 @@ def main():
         if cp.exists():
             with open(cp) as f:
                 c = json.load(f)
+            if (c.get("mask_policy") != "geometry_only_v1" or c.get("jrc_ok")
+                    or "n_corridor_px" not in c or c.get("site") != s["site"] or c.get("incident_date") != s["incident_date"]):
+                raise ValueError(f"Legacy EO cache at {cp}. Use a fresh work root.")
             for ch in ("s1_obs", "s2_obs", "ls_obs"):
                 for o in c.get(ch, []):
                     assert o["date"] < s["incident_date"]
@@ -560,7 +551,7 @@ def main():
 
     print(f"EO: {len(cached_results)} cached, {len(todo)} to fetch", flush=True)
     if todo:
-        # Phase A: plan grids, JRC, STAC searches (12 workers)
+        # Phase A: plan grids and STAC searches (12 workers)
         plans = {}
         with ThreadPoolExecutor(max_workers=12) as ex:
             futs = {ex.submit(plan_site, s): s["site"] for s in todo}
@@ -588,10 +579,11 @@ def main():
                     "site": site,
                     "incident_date": p["incident_date"],
                     "cohort": p["cohort"],
-                    "jrc_ok": p["jrc_ok"],
-                    "n_dry_corridor_px": int(p["dry_corridor"].sum()),
+                    "jrc_ok": False,
+                    "mask_policy": "geometry_only_v1",
+                    "n_corridor_px": int(p["corridor"].sum()),
                     "n_roi_px": int(p["grid"]["roi_mask"].sum()),
-                    "fallback_dry": p["fallback_dry"],
+                    "fallback_dry": False,
                     "s1_meta": p["s1_meta"],
                     "s1_obs": sorted(obs_acc[site]["s1_obs"], key=lambda x: x["date"]),
                     "s2_obs": sorted(obs_acc[site]["s2_obs"], key=lambda x: x["date"]),
@@ -616,11 +608,11 @@ def main():
             futs = {}
             for site, p in plans.items():
                 for it in p["s1_sel"]:
-                    futs[ex.submit(process_s1_scene, site, p["grid"], p["dry_corridor"], p["grid"]["roi_mask"], it)] = (site, "s1_obs")
+                    futs[ex.submit(process_s1_scene, site, p["grid"], p["corridor"], p["grid"]["roi_mask"], it)] = (site, "s1_obs")
                 for it in p["s2_sel"]:
-                    futs[ex.submit(process_s2_scene, site, p["grid"], p["dry_corridor"], p["grid"]["roi_mask"], it)] = (site, "s2_obs")
+                    futs[ex.submit(process_s2_scene, site, p["grid"], p["corridor"], p["grid"]["roi_mask"], it)] = (site, "s2_obs")
                 for it in p["ls_sel"]:
-                    futs[ex.submit(process_ls_scene, site, p["grid"], p["dry_corridor"], it)] = (site, "ls_obs")
+                    futs[ex.submit(process_ls_scene, site, p["grid"], p["corridor"], it)] = (site, "ls_obs")
 
             total_jobs = len(futs)
             done_jobs = 0
@@ -639,6 +631,8 @@ def main():
                     print(f"  progress: {done_jobs}/{total_jobs} scenes ({time.monotonic()-t0:.1f}s)", flush=True)
 
     results = [cached_results[s["site"]] for s in cohort if s["site"] in cached_results]
+    if len(results) != len(cohort):
+        raise RuntimeError("Incomplete scene plans. Check the failed sites before scoring.")
     all_rows = []
     for res in sorted(results, key=lambda x: x["site"]):
         all_rows.extend(compute_eo_features(res))

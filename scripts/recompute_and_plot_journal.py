@@ -45,20 +45,21 @@ def _read_nc_dates(f: h5py.File) -> list[str]:
         out.append(s[:10])
     return out
 
-OUT = Path(os.environ.get("KZ_WORK_ROOT", "outputs")) / "large_dams_verified"
+WORK_ROOT = Path(os.environ.get("CRESTGUARD_WORK_ROOT", os.environ.get("KZ_WORK_ROOT", "outputs")))
+OUT = WORK_ROOT / "large_dams_verified"
 FIG = OUT / "figures"
 FIG.mkdir(parents=True, exist_ok=True)
 
 P1_META = json.loads(
-    Path(os.environ.get("KZ_WORK_ROOT", "outputs")) / "water_dams_forensic/img_cache/wayback_meta.json".read_text()
+    (WORK_ROOT / "water_dams_forensic/img_cache/wayback_meta.json").read_text()
 )
 POST_META = json.loads((OUT / "post_wayback_meta.json").read_text())
 HIRES_META = json.loads((OUT / "hires_v2" / "hires_meta.json").read_text())
 P2_MAN = json.loads(
-    Path(os.environ.get("KZ_WORK_ROOT", "outputs")) / "water_dams_forensic/phase2/phase2_manifest.json".read_text()
+    (WORK_ROOT / "water_dams_forensic/phase2/phase2_manifest.json").read_text()
 )
-P2_DIR = Path(os.environ.get("KZ_WORK_ROOT", "outputs")) / "water_dams_forensic/phase2"
-S13_DIR = Path(os.environ.get("KZ_WORK_ROOT", "outputs")) / "stage13_ps_ccd_water_dams"
+P2_DIR = WORK_ROOT / "water_dams_forensic/phase2"
+S13_DIR = WORK_ROOT / "stage13_ps_ccd_water_dams"
 
 ORIGIN_SHIFT = 20037508.342789244
 

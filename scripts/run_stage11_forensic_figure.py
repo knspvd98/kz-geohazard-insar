@@ -32,13 +32,15 @@ import dam_stage5 as s5
 import dam_stage7_evaluate as ev
 
 R = Path(__file__).resolve().parent.parent
-W = Path(os.environ.get("CRESTGUARD_WORK_ROOT", "."))
-W_OUT = W / "outputs" / "dam_stage11_sbas_variance"
+W = Path(os.environ.get("CRESTGUARD_WORK_ROOT", "outputs"))
+W_OUT = W / "dam_stage11_sbas_variance"
 IMG_CACHE = W_OUT / "imagery_cache"
 
-COHORT_DIR = W / "outputs" / "dam_stage7_results" / "cohort_checkpoints"
+COHORT_DIR = W / "dam_stage7_results" / "cohort_checkpoints"
 PLAN_GZ = R / "aoi" / "transfer" / "stage7" / "plan.json.gz"
-AUDIT_CSV = W / "outputs" / "dam_stage8_lite" / "case_audit_34.csv"
+AUDIT_CSV = W / "dam_stage8_lite" / "case_audit_34.csv"
+if not AUDIT_CSV.exists():
+    AUDIT_CSV = R / "results/stage11_sbas_variance/case_audit_34.csv"
 
 TARGETS = [
     ("S7_0293", "Lake Kimble Dam, TX\n(Confirmed Failure — Piping/Spillway)"),

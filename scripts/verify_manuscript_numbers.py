@@ -220,6 +220,13 @@ def check_v2_archived_numbers(repo_dir: Path) -> list[str]:
             ("Stage12 hydro InSAR_only lead=1", rows[("logo_cv_model", "1", "hydro_4_vs_12", "InSAR_only")]["auc"]),
             ("Stage12 all11 rain_7d_z lead=1", rows[("single_feature", "1", "all_11_vs_33", "rain_7d_z")]["auc"]),
         ]
+        for model, group, leads in (
+            ("S1_RTC_only", "all_11_vs_33", ("1", "30")),
+            ("S2_Seepage_only", "all_11_vs_33", ("1", "7")),
+            ("Multiphysics_LOGOCV_LogReg", "geotech_7_vs_21", ("1", "7")),
+        ):
+            for lead in leads:
+                checks.append((f"Stage12 {model} lead={lead}", rows[("logo_cv_model", lead, group, model)]["auc"]))
         for label, val in checks:
             tok = f"{float(val):.3f}"
             if tok not in main_tex:
@@ -284,11 +291,11 @@ def check_v2_archived_numbers(repo_dir: Path) -> list[str]:
                 ]:
                     tok = f"{abs(float(r[col])):{fmt}}"
                     if tok not in supp_tex:
-                        errors.append(f"supplementary.tex: missing Table S4 {r['site']} {col} value '{tok}'")
+                        errors.append(f"supplementary.tex: missing Table S6 {r['site']} {col} value '{tok}'")
                 if r["lst_cold_z"]:
                     tok = f"{abs(float(r['lst_cold_z'])):.2f}"
                     if tok not in supp_tex:
-                        errors.append(f"supplementary.tex: missing Table S4 {r['site']} lst_cold_z value '{tok}'")
+                        errors.append(f"supplementary.tex: missing Table S6 {r['site']} lst_cold_z value '{tok}'")
 
     ld_csv = res_dir / "large_dams_verified" / "verified_metrics.csv"
     if ld_csv.exists():

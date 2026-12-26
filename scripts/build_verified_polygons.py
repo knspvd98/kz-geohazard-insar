@@ -18,7 +18,8 @@ from PIL import Image
 from shapely.geometry import LineString, MultiPolygon, Polygon
 from shapely.ops import transform as shp_transform
 
-OUT = Path(os.environ.get("KZ_WORK_ROOT", "outputs")) / "large_dams_verified"
+WORK_ROOT = Path(os.environ.get("CRESTGUARD_WORK_ROOT", os.environ.get("KZ_WORK_ROOT", "outputs")))
+OUT = WORK_ROOT / "large_dams_verified"
 HIRES = OUT / "hires_v2"
 ORIGIN = 20037508.342789244
 

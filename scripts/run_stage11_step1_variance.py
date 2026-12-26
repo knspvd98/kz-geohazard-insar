@@ -22,14 +22,16 @@ from scipy.sparse.csgraph import connected_components
 import dam_stage7_evaluate as ev
 
 R = Path(__file__).resolve().parent.parent
-W = Path(os.environ.get("CRESTGUARD_WORK_ROOT", "."))
-W_OUT = W / "outputs" / "dam_stage11_sbas_variance"
+W = Path(os.environ.get("CRESTGUARD_WORK_ROOT", "outputs"))
+W_OUT = W / "dam_stage11_sbas_variance"
 
-COHORT_DIR = W / "outputs" / "dam_stage7_results" / "cohort_checkpoints"
-FAR_DIR = W / "outputs" / "dam_stage7_results" / "far_checkpoints"
+COHORT_DIR = W / "dam_stage7_results" / "cohort_checkpoints"
+FAR_DIR = W / "dam_stage7_results" / "far_checkpoints"
 LABELS_CSV = R / "aoi" / "transfer" / "stage7" / "labels.csv"
 PLAN_GZ = R / "aoi" / "transfer" / "stage7" / "plan.json.gz"
-AUDIT_CSV = W / "outputs" / "dam_stage8_lite" / "case_audit_34.csv"
+AUDIT_CSV = W / "dam_stage8_lite" / "case_audit_34.csv"
+if not AUDIT_CSV.exists():
+    AUDIT_CSV = R / "results/stage11_sbas_variance/case_audit_34.csv"
 
 DAYS = np.timedelta64(1, "D")
 

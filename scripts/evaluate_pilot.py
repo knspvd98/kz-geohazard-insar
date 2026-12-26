@@ -243,7 +243,18 @@ def build_master() -> pd.DataFrame:
     hydro_df = pd.read_csv(OUT / "features_hydro.csv")
     eo_df = pd.read_csv(OUT / "features_eo.csv")
 
-    merged = hydro_df.merge(eo_df, on=["site", "lead_days", "cutoff_date"], how="outer")
+    if "mask_policy" not in eo_df or not eo_df["mask_policy"].eq("geometry_only_v1").all():
+        raise ValueError("Regenerate features_eo.csv with the geometry-only mask")
+    keys = ["site", "lead_days", "cutoff_date"]
+    merged = hydro_df.merge(eo_df, on=keys, how="outer", validate="one_to_one", indicator=True)
+    expected = {
+        (s.site, lead, (pd.Timestamp(s.incident_date) - pd.Timedelta(days=lead)).date().isoformat())
+        for s in meta_df.itertuples() for lead in (1, 7, 30)
+    }
+    if (not merged["_merge"].eq("both").all() or len(merged) != len(expected)
+            or set(merged[keys].itertuples(index=False, name=None)) != expected):
+        raise ValueError("Incomplete or inconsistent pilot features and cutoffs")
+    merged = merged.drop(columns="_merge")
     master = meta_df.merge(merged, on="site", how="left")
     master.to_csv(OUT / "pilot_master_features.csv", index=False)
     return master
@@ -419,7 +430,7 @@ def main():
         ax_rec.set_ylabel("Recall @ FPR ≤ 10%", fontsize=9.5)
         ax_rec.grid(axis="y", alpha=0.25, zorder=0)
 
-    fig.suptitle("Stage 12 Multiphysics Pilot — Strictly Causal LOGO-CV Ablation (US 44 Matched Dams)", fontsize=13, fontweight="bold", y=0.98)
+    fig.suptitle("Stage 12 Multiphysics Pilot / Retrospective LOGO-CV Ablation (US 44 Matched Dams)", fontsize=13, fontweight="bold", y=0.98)
     fig.tight_layout(rect=[0, 0, 1, 0.955])
     fig.savefig(FIG_DIR / "pilot_ablation_auc.png", dpi=200)
     plt.close(fig)
@@ -489,7 +500,7 @@ def main():
 
     cbar = fig.colorbar(im, ax=ax, fraction=0.025, pad=0.02)
     cbar.set_label("Percentile rank vs 33 US matched controls (color); cell text = raw value", fontsize=9)
-    ax.set_title("Stage 12 Pilot — All 16 Real Dam Failures (5 Global + 11 US) × Physical Channels (lead = 1d, strictly causal)", fontsize=12, fontweight="bold", pad=12)
+    ax.set_title("Stage 12 Pilot — All 16 Real Dam Failures (5 Global + 11 US) × Physical Channels (lead = 1d, retrospective)", fontsize=12, fontweight="bold", pad=12)
     fig.tight_layout()
     fig.savefig(FIG_DIR / "pilot_heatmap_16_failures.png", dpi=200)
     plt.close(fig)

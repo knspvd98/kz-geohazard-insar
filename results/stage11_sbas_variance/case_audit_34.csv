@@ -1,0 +1,35 @@
+site,date,dam_name,audit_class
+S7_0010,2019-01-01,DARKE CO. WILDLIFE AREA POND NO. 5 DAM,ambiguous_or_placeholder_date
+S7_0067,2019-01-01,ALVIN,ambiguous_or_placeholder_date
+S7_0101,2020-09-25,JOHNSTOWN,ambiguous_or_placeholder_date
+S7_0162,2020-01-01,JD RESERVOIR,ambiguous_or_placeholder_date
+S7_0237,2022-04-27,MARION CITY DAM,ambiguous_or_placeholder_date
+S7_0016,2019-01-04,UPPER BRUSHY CREEK WS SCS SITE 25 DAM,confirmed_operational_defect
+S7_0083,2019-11-01,Wolf Springs Dam #4,confirmed_operational_defect
+S7_0115,2019-06-13,JONES LAKE DAM,confirmed_operational_defect
+S7_0119,2018-04-18,UPPER SHAKER LAKE DAM,confirmed_operational_defect
+S7_0168,2023-03-29,LAKE MILTON DAM,confirmed_operational_defect
+S7_0176,2023-05-13,LAKEVIEW VILLAGE SKI DAM,confirmed_operational_defect
+S7_0193,2018-09-16,CHATHAM LAKE DAM,confirmed_operational_defect
+S7_0204,2020-06-05,MAURY DAM,confirmed_operational_defect
+S7_0226,2018-06-11,EMPIRE (OUTLET EMBANKMENT),confirmed_operational_defect
+S7_0229,2021-02-04,SCOTIA LOG POND,confirmed_operational_defect
+S7_0248,2019-09-21,SYKESTON DAM,confirmed_operational_defect
+S7_0253,2024-06-03,PILOT GROVE CREEK WS SCS SITE 62 DAM,confirmed_operational_defect
+S7_0296,2023-05-23,NARRAGUINNEP - MAIN DAM,confirmed_operational_defect
+S7_0302,2020-07-24,ELM LAKE DAM,confirmed_operational_defect
+S7_0309,2019-02-20,TYCOON LAKE DAM,confirmed_operational_defect
+S7_0326,2020-03-02,Claude Johnson Dam,confirmed_operational_defect
+S7_0329,2020-02-12,LAKE CAVALIER DAM,confirmed_operational_defect
+S7_0331,2018-06-28,BURTON LAKE DAM,confirmed_operational_defect
+S7_0337,2019-05-29,WATERFORD POND DAM,confirmed_operational_defect
+S7_0345,2024-05-03,CEDAR CREEK WS SCS SITE 9 DAM,confirmed_operational_defect
+S7_0348,2020-01-14,OKTIBBEHA COUNTY LAKE DAM,confirmed_operational_defect
+S7_0018,2018-09-16,BAXLEY 501 POND DAM,confirmed_operational_failure
+S7_0062,2022-04-19,WESO CREEK,confirmed_operational_failure
+S7_0184,2018-09-16,CRAWFORD POND DAM,confirmed_operational_failure
+S7_0191,2020-04-03,WRIGHT,confirmed_operational_failure
+S7_0230,2018-08-28,MLSNA,confirmed_operational_failure
+S7_0293,2022-04-24,LAKE KIMBLE DAM,confirmed_operational_failure
+S7_0332,2018-09-16,LAKE DARPO DAM,confirmed_operational_failure
+S7_0066,2020-05-01,FOUNTAIN LAKE CDF,construction_or_first_fill

@@ -76,7 +76,9 @@ def main() -> None:
     work_root = Path(os.environ.get("CRESTGUARD_WORK_ROOT", "outputs"))
 
     feat_path = work_root / "dam_stage11_sbas_variance" / "cohort_variance_features.csv"
-    out_path = repo_root / "results" / "stage11_sbas_variance" / "primary_mech_sensitivity.csv"
+    if not feat_path.exists():
+        feat_path = repo_root / "results/stage11_sbas_variance/cohort_variance_features.csv"
+    out_path = repo_root / "results/stage11_sbas_variance/primary_mech_sensitivity.csv"
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
     df = pd.read_csv(feat_path)

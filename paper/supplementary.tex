@@ -8,9 +8,9 @@
 \usepackage{booktabs}
 \usepackage{graphicx}
 \usepackage{natbib}
-\usepackage{hyperref}
 \usepackage{xcolor}
 \usepackage{float}
+\usepackage{hyperref}
 
 \hypersetup{
   colorlinks=true,
@@ -133,7 +133,7 @@ Table~\ref{tab:s11loo} summarizes leave-one-epoch-out (LOO) stability across the
 \end{table}
 
 \section{Frozen 82-Dam Multiphysics Holdout Transfer Audit}
-To test whether multiphysics fusion discovered on a 50-dam development split (13 geotechnical cases, 37 controls) generalized out-of-sample, five fusion endpoints were frozen (protocol SHA-256 prefix \texttt{3e44f3ee}) before fetching features for the remaining 98 dams of the same 148-dam US cohort---an internal split rather than a separate independent external cohort (82 \texttt{primary\_geotech}: 21 cases, 61 controls, 21 matched groups; 16 \texttt{hydro\_overtop}: 4 cases, 12 controls; zero overlap; zero future-date leaks). Table~\ref{tab:s9holdout} shows that every frozen multiphysics endpoint failed to replicate on the 82-dam holdout, underperforming standalone InSAR ($D_{\mathrm{local}}^{\mathrm{spatial}} = 0.654$). The primary endpoint \texttt{P7f\_aqd\_ndmi\_hydro} collapsed from pilot $\mathrm{AUC}=0.758$ to holdout $\mathrm{AUC}=0.553$ (95\% CI $0.413$--$0.688$), a $-0.205$ drop consistent with small-$n$ overfitting.
+To test whether multiphysics fusion discovered on a 50-dam development split (13 geotechnical cases, 37 controls) generalized out-of-sample, five fusion endpoints were frozen (protocol SHA-256 prefix \texttt{3e44f3ee}) before fetching features for the remaining 98 dams of the same 148-dam US cohort---an internal split rather than a separate independent external cohort (82 \texttt{primary\_geotech}: 21 cases, 61 controls, 21 matched groups; 16 \texttt{hydro\_overtop}: 4 cases, 12 controls; zero overlap; no post-cutoff acquisition dates reported). Table~\ref{tab:s9holdout} shows that every frozen multiphysics endpoint failed to replicate on the 82-dam holdout, underperforming standalone InSAR ($D_{\mathrm{local}}^{\mathrm{spatial}} = 0.654$). The primary endpoint \texttt{P7f\_aqd\_ndmi\_hydro} collapsed from pilot $\mathrm{AUC}=0.758$ to holdout $\mathrm{AUC}=0.553$ (95\% CI $0.413$--$0.688$), a $-0.205$ drop consistent with small-$n$ overfitting.
 
 \begin{table}[htbp]
   \centering
@@ -184,6 +184,11 @@ As an independent cross-domain test, 2D InSAR deformation metrics were evaluated
 \end{table}
 
 \section{Global Five-Dam Hydrometeorological Percentiles}
+\paragraph{Water-mask audit.}
+The initial extraction excluded pixels with at least 50\% water occurrence in the March 1984 through December 2020 JRC Global Surface Water composite (Microsoft Planetary Computer, \texttt{jrc-gsw}). Its end date followed the nominal cutoffs at 41 of 49 sites. The mask excluded 868 corridor pixels across 28 sites, including 24 sites (20 US and four global) with potential temporal overlap. These counts measure exposure to a future-informed mask. They cannot identify which individual classifications depended on later observations.
+
+We repeated the extraction at all 28 affected sites using only the fixed crest geometry for the corridor. At the remaining 21 sites the original mask removed zero pixels and the original scene summaries were retained. All pilot results use this geometry-only definition. Scene-level quality checks and observation cutoffs still apply. Area-wide water fractions use the original surrounding region. At 1~d the all-US Sentinel-1 RTC AUC changed from 0.540 to 0.581, the Sentinel-2 AUC from 0.464 to 0.439, and the geotechnical fusion AUC from 0.810 to 0.796. All 1,459 previous site-sensor dates were retained. One additional Sentinel-2 observation passed screening (\texttt{S7\_0034}, 2021-12-23). Restricting the new extraction to the previous dates gave an all-US Sentinel-2 AUC of 0.406 and the same geotechnical fusion AUC of 0.796 at 1~d. With only four overtopping events, the Sentinel-2 AUC in that subgroup shifted from 0.406 to 0.573. It does not isolate a causal effect of future observations.
+
 Table~\ref{tab:s12global} lists strictly pre-event-only ($\mathrm{lead}=1$~d) hydrometeorological percentiles and Landsat LST cold anomalies across all five global water-retaining failures. Note that Swar Chaung (2018) had no cloud-free Landsat scene in the pre-event window.
 
 \begin{table}[H]
@@ -196,10 +201,10 @@ Table~\ref{tab:s12global} lists strictly pre-event-only ($\mathrm{lead}=1$~d) hy
     \toprule
     Dam & Event Date & 7-d rain pct & 30-d rain pct & Deep soil pct & GloFAS 7-d pct & Max hydro $z$ & LST cold $z$ \\
     \midrule
-    Edenville & 2020-05-19 & 99.9\% & 98.1\% & 99.2\% & 58.9\% & $+5.39$ & $+4.76$ \\
-    Toddbrook & 2019-08-01 & 100.0\% & 98.1\% & 91.1\% & 98.7\% & $+4.70$ & $-0.37$ \\
+    Edenville & 2020-05-19 & 99.9\% & 98.1\% & 99.2\% & 58.9\% & $+5.39$ & $+7.02$ \\
+    Toddbrook & 2019-08-01 & 100.0\% & 98.1\% & 91.1\% & 98.7\% & $+4.70$ & $-0.41$ \\
     Swar Chaung & 2018-08-29 & 93.7\% & 99.7\% & 100.0\% & 99.7\% & $+2.95$ & --- \\
-    Spencer & 2019-03-14 & 95.8\% & 77.1\% & 94.9\% & 22.3\% & $+2.12$ & $+0.24$ \\
+    Spencer & 2019-03-14 & 95.8\% & 77.1\% & 94.9\% & 22.3\% & $+2.12$ & $-0.10$ \\
     Sardoba & 2020-05-01 & 88.3\% & 92.6\% & 21.7\% & 86.0\% & $+1.70$ & $+1.52$ \\
     \bottomrule
   \end{tabular}}
