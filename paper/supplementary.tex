@@ -269,9 +269,64 @@ Because a dam enters the confirmatory geotechnical stratum if a geotechnical mec
   \end{tabular}}
 \end{table}
 
+\section{Dam-Quality Stratification and Sardoba Slope-Stability Sensitivity}
+Table~\ref{tab:s9qual} stratifies the matched US geotechnical benchmark by crest length, SBAS epoch density, common spatial support, and (on the 82-dam internal holdout) water-presence indicators to test whether screening limits are driven solely by small, dry, or sparse embankments. Table~\ref{tab:s10sardoba} reports a schematic 1D unconfined diffusion and simplified Bishop slope-stability sensitivity sweep for Sardoba ($D=100$~m$^2$~d$^{-1}$, pool $8.4\to 25.7$~m over 186~d).
+
+\begin{table}[htbp]
+  \centering
+  \caption{Stratified US geotechnical sensitivity audit ($2{,}000$-resample stratified bootstrap 95\% CIs; reproduced by \texttt{scripts/\allowbreak compute\_us\_quality\_stratification.py}).}
+  \label{tab:s9qual}
+  \small
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{llcccc}
+    \toprule
+    Scope & Subset & $n$ (pos / ctrl) & $M_0$ AUC [95\% CI] & $M_2$ AUC [95\% CI] & $M_4$ AUC [95\% CI] \\
+    \midrule
+    All cohort & All primary\_geotech & 34 / 98 & 0.610 [0.501, 0.710] & 0.592 [0.483, 0.695] & 0.605 [0.497, 0.708] \\
+    All cohort & Crest $\ge 250$~m & 13 / 43 & 0.603 [0.444, 0.759] & 0.590 [0.422, 0.751] & 0.590 [0.435, 0.750] \\
+    All cohort & Crest $< 250$~m & 21 / 55 & 0.620 [0.478, 0.754] & 0.598 [0.455, 0.737] & 0.617 [0.471, 0.756] \\
+    All cohort & Crest $\ge 300$~m & 13 / 36 & 0.571 [0.404, 0.737] & 0.558 [0.383, 0.729] & 0.560 [0.385, 0.724] \\
+    All cohort & Min epochs $\ge 13$ & 25 / 67 & 0.589 [0.459, 0.718] & 0.585 [0.457, 0.712] & 0.599 [0.471, 0.721] \\
+    All cohort & Min epochs $\le 12$ & 9 / 31 & 0.638 [0.444, 0.817] & 0.595 [0.401, 0.778] & 0.602 [0.412, 0.785] \\
+    All cohort & Support $n_{\mathrm{common}} \ge 20$ & 25 / 88 & 0.639 [0.518, 0.747] & 0.617 [0.499, 0.726] & 0.614 [0.491, 0.719] \\
+    All cohort & Support $n_{\mathrm{common}} < 20$ & 9 / 10 & 0.444 [0.178, 0.711] & 0.478 [0.211, 0.733] & 0.511 [0.244, 0.767] \\
+    All cohort & Crest $\ge 250$~m \& min\_ep $\ge 13$ & 11 / 30 & 0.570 [0.358, 0.755] & 0.567 [0.355, 0.752] & 0.582 [0.382, 0.752] \\
+    Holdout 82 & Holdout all matched & 21 / 61 & 0.654 [0.511, 0.786] & 0.635 [0.486, 0.763] & 0.635 [0.489, 0.763] \\
+    Holdout 82 & Clear water (wbuf $\ge 0.30$) & 20 / 56 & 0.629 [0.478, 0.771] & 0.617 [0.463, 0.762] & 0.618 [0.464, 0.762] \\
+    Holdout 82 & Clear water (wbuf $\ge 0.50$) & 15 / 49 & 0.669 [0.518, 0.811] & 0.659 [0.502, 0.805] & 0.654 [0.503, 0.795] \\
+    Holdout 82 & Optical water $\ge 0.20$ & 12 / 50 & 0.580 [0.428, 0.732] & 0.552 [0.390, 0.717] & 0.540 [0.392, 0.695] \\
+    Holdout 82 & Optical water $< 0.20$ or NaN & 9 / 11 & 0.768 [0.505, 1.000] & 0.758 [0.505, 0.970] & 0.758 [0.505, 0.970] \\
+    Holdout 82 & DEM consistent ($w \ge d$) & 14 / 36 & 0.629 [0.448, 0.804] & 0.619 [0.431, 0.798] & 0.629 [0.440, 0.806] \\
+    Holdout 82 & DEM inverted ($w < d$) & 7 / 25 & 0.686 [0.434, 0.909] & 0.657 [0.411, 0.880] & 0.646 [0.411, 0.863] \\
+    \bottomrule
+  \end{tabular}}
+\end{table}
+
+\begin{table}[htbp]
+  \centering
+  \caption{Schematic Sardoba seepage and simplified Bishop slope-stability sensitivity ($D=100$~m$^2$~d$^{-1}$; assumed parameters, not in situ calibration). Reproduced by \texttt{scripts/run\_sardoba\_slope\_sensitivity.py}.}
+  \label{tab:s10sardoba}
+  \small
+  \begin{tabular}{cc|ccc|ccc}
+    \toprule
+    $\phi$ ($^\circ$) & $c$ (kPa) & US start & US end & $\Delta\mathrm{FoS}_{\mathrm{US}}$ & DS start & DS end & $\Delta\mathrm{FoS}_{\mathrm{DS}}$ \\
+    \midrule
+    20.0 & 5.0 & 1.385 & 1.483 & $+0.098$ & 1.277 & 0.876 & $-0.400$ \\
+    20.0 & 10.0 & 1.498 & 1.784 & $+0.286$ & 1.380 & 1.007 & $-0.373$ \\
+    20.0 & 15.0 & 1.605 & 2.043 & $+0.438$ & 1.473 & 1.102 & $-0.370$ \\
+    22.5 & 5.0 & 1.560 & 1.644 & $+0.084$ & 1.436 & 0.978 & $-0.458$ \\
+    22.5 & 10.0 & 1.674 & 1.952 & $+0.278$ & 1.544 & 1.111 & $-0.432$ \\
+    22.5 & 15.0 & 1.783 & 2.219 & $+0.436$ & 1.638 & 1.216 & $-0.422$ \\
+    25.0 & 5.0 & 1.741 & 1.811 & $+0.070$ & 1.601 & 1.084 & $-0.517$ \\
+    25.0 & 10.0 & 1.856 & 2.122 & $+0.266$ & 1.714 & 1.219 & $-0.495$ \\
+    25.0 & 15.0 & 1.967 & 2.402 & $+0.435$ & 1.810 & 1.334 & $-0.476$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
 \section{Reproducibility and Archived Outputs}
 {\raggedright
-Seven core processing modules remain unchanged relative to the frozen reference build: \texttt{dam\_stage6.py}, \texttt{dam\_stage5.py}, \texttt{dam\_transfer.py}, \texttt{run\_s1\_burst\_insar.py}, \texttt{run\_sbas\_2d.py}, \texttt{sbas\_pairs.py}, and \texttt{shardara\_transfer.py}. The ten network-variance, sensitivity, multiphysics, and PS/CCD scripts are archived directly under \texttt{scripts/}: \texttt{run\_stage11\_step1\_variance.py}, \texttt{run\_stage11\_step1\_epoch\_drop.py}, \texttt{run\_stage11\_forensic\_figure.py}, \texttt{compute\_primary\_mech\_sensitivity.py}, \texttt{build\_pilot\_cohort.py}, \texttt{fetch\_hydro.py}, \texttt{fetch\_eo\_channels.py}, \texttt{evaluate\_pilot.py}, \texttt{analyze\_ps\_ccd.py}, and \texttt{launch\_ps\_ccd\_kaggle.py} (configurable via \texttt{CRESTGUARD\_WORK\_ROOT}). Macros and tables are generated by \texttt{scripts/build\_paper\_assets.py}, synthesis figures by \texttt{scripts/make\_synthesis\_figures.py}, polygon and forensic outputs by \texttt{scripts/build\_verified\_polygons.py} and \texttt{scripts/recompute\_and\_plot\_journal.py}, and numerical consistency is checked automatically by \texttt{scripts/\allowbreak verify\_manuscript\_numbers.py}. All code and summary archives listed in Table~\ref{tab:s0crosswalk} are hosted at \url{https://github.com/knspvd98/crestguard}.
+Seven core processing modules remain unchanged relative to the frozen reference build: \texttt{dam\_stage6.py}, \texttt{dam\_stage5.py}, \texttt{dam\_transfer.py}, \texttt{run\_s1\_burst\_insar.py}, \texttt{run\_sbas\_2d.py}, \texttt{sbas\_pairs.py}, and \texttt{shardara\_transfer.py}. The ten network-variance, sensitivity, multiphysics, and PS/CCD scripts are archived directly under \texttt{scripts/}: \texttt{run\_stage11\_step1\_variance.py}, \texttt{run\_stage11\_step1\_epoch\_drop.py}, \texttt{run\_stage11\_forensic\_figure.py}, \texttt{compute\_primary\_mech\_sensitivity.py}, \texttt{build\_pilot\_cohort.py}, \texttt{fetch\_hydro.py}, \texttt{fetch\_eo\_channels.py}, \texttt{evaluate\_pilot.py}, \texttt{analyze\_ps\_ccd.py}, and \texttt{launch\_ps\_ccd\_kaggle.py} (configurable via \texttt{CRESTGUARD\_WORK\_ROOT}). Additional sensitivity audits are provided by \texttt{scripts/\allowbreak compute\_us\_quality\_stratification.py} and \texttt{scripts/\allowbreak run\_sardoba\_slope\_sensitivity.py}. Macros and tables are generated by \texttt{scripts/build\_paper\_assets.py}, synthesis figures by \texttt{scripts/make\_synthesis\_figures.py}, polygon and forensic outputs by \texttt{scripts/build\_verified\_polygons.py} and \texttt{scripts/recompute\_and\_plot\_journal.py}, and numerical consistency is checked automatically by \texttt{scripts/\allowbreak verify\_manuscript\_numbers.py}. All code and summary archives listed in Table~\ref{tab:s0crosswalk} are hosted at \url{https://github.com/knspvd98/crestguard}.
 \par}
 
 {\raggedright

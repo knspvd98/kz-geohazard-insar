@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "crestguard"
-version = "1.0.1"
+version = "1.1.0"
 description = "Pre-event-only Sentinel-1 SBAS screening, cross-site transfer testing, and matched external validation for embankment dams."
 readme = "README.md"
 requires-python = ">=3.10"
