@@ -1,0 +1,36 @@
+blind_id,role,case_site_id,name,country,mechanism,event_date,prior_study
+TSF_0004,control,WISE_2017-06_Mishor_Rotem,Vaal River Operations - West Extension,South Africa,control,2017-06-30,False
+TSF_0006,control,WISE_2025-02_Iduapriem_mine,Obuasi - South,Ghana,control,2025-02-17,False
+TSF_0009,case,WISE_2019-01_C_rrego_de_Feij_o_mi,"Córrego de Feijão mine, Brumadinho, Região Metropolitana de Belo Horizonte, Minas Gerais, ",Brazil,static_liquefaction,2019-01-25,True
+TSF_0014,case,WISE_2024-06_Cabildo,"Cabildo, Valparaíso region, Chile",Chile,hydro_overtopping,2024-06-13,False
+TSF_0015,case,WISE_2018-02_Barcarena,"Barcarena, Pará, Brazil",Brazil,hydro_overtopping,2018-02-17,False
+TSF_0016,control,WISE_2018-06_Cieneguita_mine,Fresnillo TSF - San Luis.,Mexico,control,2018-06-04,False
+TSF_0019,control,WISE_2025-02_Chambishi,Nkana Mine - Nkana TD 15A (Central Wall),Zambia,control,2025-02-18,False
+TSF_0020,control,WISE_2021-11_San_Antonio_de_Mar_a,Orcopampa - Relavera 4a,Peru,control,2021-11-26,False
+TSF_0024,control,WISE_2022-11_Williamson_Mine,Bulyanhulu - Bulyanhulu TSF,Tanzania,control,2022-11-07,False
+TSF_0025,control,WISE_2024-01_Lone_Khin,EMO - EMO TSF,China,control,2024-01-25,False
+TSF_0026,control,WISE_2018-03_Cadia,Fosterville Gold Mine - TSF4 Surface Cell: 1,Australia,control,2018-03-09,False
+TSF_0027,control,WISE_2025-03_Andavilque,Bolivar Mine - Bolivar (Antiguo),Bolivia,control,2025-03-16,False
+TSF_0029,control,WISE_2017-06_Mishor_Rotem,Jabal Sayid - Dry Stack TSF,Saudi Arabia,control,2017-06-30,False
+TSF_0032,control,WISE_2022-07_Agua_Dulce,Altonorte copper smelter - Process pond (Altonorte Process Pond),Chile,control,2022-07-23,False
+TSF_0033,case,WISE_2025-03_Andavilque,"Andavilque, Llallagua, Potosí, Bolivia",Bolivia,hydro_overtopping,2025-03-16,False
+TSF_0035,case,WISE_2024-01_Lone_Khin,"Lone Khin, Hpakant, Kachin, Myanmar",Myanmar,geotech_slope_seepage,2024-01-25,False
+TSF_0036,case,WISE_2017-03_Tonglvshan_Mine,"Tonglvshan Mine, Hubei province, China",China,geotech_slope_seepage,2017-03-12,False
+TSF_0037,case,WISE_2022-09_Jagersfontein,"Jagersfontein, Kopanong, Xhariep, Free State, South Africa",South Africa,static_liquefaction,2022-09-11,True
+TSF_0038,control,WISE_2021-11_Yedikarde_village,Venterspost  -  South TSF,South Africa,control,2021-11-18,False
+TSF_0039,control,WISE_2022-09_Jagersfontein,Beatrix - BTX2 (Beatrix Active TSF compartment),South Africa,control,2022-09-11,False
+TSF_0040,control,WISE_2019-04_Muri,Talwandi Sabo Power Project - TSPL Ash dyke,India,control,2019-04-09,False
+TSF_0046,control,WISE_2022-11_Williamson_Mine,North Mara - North Mara TSF,Tanzania,control,2022-11-07,False
+TSF_0051,case,WISE_2017-06_Mishor_Rotem,"Mishor Rotem, Israel",Israel,geotech_slope_seepage,2017-06-30,False
+TSF_0052,case,WISE_2019-04_Muri,"Muri, Jharkhand, India",India,geotech_slope_seepage,2019-04-09,False
+TSF_0054,control,WISE_2022-07_Agua_Dulce,"Aguilar Mine - Cola 7 (South)
+",Argentina,control,2022-07-23,False
+TSF_0055,case,WISE_2022-01_Banjhiberana_village,"Banjhiberana village, Thelkoloi area, Sambalpur district, Odisha (formerly Orissa), India",India,geotech_slope_seepage,2022-01-20,False
+TSF_0058,control,WISE_2024-01_Lone_Khin,Agucha - RA Mines Tailing dam,India,control,2024-01-25,False
+TSF_0059,case,WISE_2022-03_Wenquan_Township,"Wenquan Township, Jiaokou County, Shanxi Province, China",China,geotech_slope_seepage,2022-03-27,False
+TSF_0060,control,WISE_2025-02_Iduapriem_mine,Edikan - Edikan FTFS,Ghana,control,2025-02-17,False
+TSF_0061,case,WISE_2022-11_Williamson_Mine,"Williamson Mine, Mwadui Lohumbo, Kishapu District, Shinyanga Province, Tanzania",Tanzania,geotech_slope_seepage,2022-11-07,False
+TSF_0062,control,WISE_2025-03_Andavilque,Porco Mine - Porco (Dique C),Bolivia,control,2025-03-16,False
+TSF_0063,case,WISE_2018-06_Cieneguita_mine,"Cieneguita mine, Urique, Chihuahua, Mexico",Mexico,static_liquefaction,2018-06-04,False
+TSF_0065,case,WISE_2021-11_Yedikarde_village,"Yedikardeş village, Şebinkarahisar district of Giresun, Turkey",Turkey,geotech_slope_seepage,2021-11-18,False
+TSF_0066,case,WISE_2018-03_Cadia,"Cadia, New South Wales, Australia",Australia,static_liquefaction,2018-03-09,True

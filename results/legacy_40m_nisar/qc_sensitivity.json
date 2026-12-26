@@ -1,0 +1,42 @@
+{
+  "sardoba_breach_2020:sardoba_north_dam": {
+    "strict_nTri0_tCoh85": {
+      "n_px": 99,
+      "vel_los_med": -20.09,
+      "vel_los_p05": -26.7,
+      "vel_up_med": -22.98
+    },
+    "standard_nTri0_tCoh75": {
+      "n_px": 99,
+      "vel_los_med": -20.09,
+      "vel_los_p05": -26.7,
+      "vel_up_med": -22.98
+    },
+    "relaxed_all_tCoh70": {
+      "n_px": 115,
+      "vel_los_med": -19.77,
+      "vel_los_p05": -27.73,
+      "vel_up_med": -22.98
+    }
+  },
+  "aktogay_mine:aktogay_tsf_dam": {
+    "strict_nTri0_tCoh85": {
+      "n_px": 287,
+      "vel_los_med": -6.01,
+      "vel_los_p05": -16.03,
+      "vel_up_med": -8.47
+    },
+    "standard_nTri0_tCoh75": {
+      "n_px": 287,
+      "vel_los_med": -6.01,
+      "vel_los_p05": -16.03,
+      "vel_up_med": -8.47
+    },
+    "relaxed_all_tCoh70": {
+      "n_px": 462,
+      "vel_los_med": -7.81,
+      "vel_los_p05": -18.66,
+      "vel_up_med": -8.47
+    }
+  }
+}

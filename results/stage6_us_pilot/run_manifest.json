@@ -1,0 +1,255 @@
+{
+  "generated_utc": "2026-12-20T07:56:40.587004+00:00",
+  "script": "scripts/dam_stage6_validation.py",
+  "git": {
+    "head": "a467466308a5821faff1322d9999bf32c00489e6",
+    "branch": "main",
+    "dirty_summary": "?? AGENTS.md\n?? STATUS.md"
+  },
+  "environment": {
+    "python": "3.12.5",
+    "platform": "macOS-15.5-arm64-arm-64bit",
+    "numpy": "2.5.5",
+    "pandas": "3.1.2"
+  },
+  "seed": 42,
+  "bootstrap_iterations": 10000,
+  "stage6_signature": "14255dd93f2f2dc28eed30fcf65f2d31c5f9fe5dcd1468b7ad4af94c9c71745b",
+  "legacy_signatures": [
+    "cd385b9b544f5bb6791b3ce942945c87da12ee8168f88ec2b09575cf0f8acd7b",
+    "5bbfc110e2f82fa2c765cab9761b9b1ddd4e2cef14605299f8322fbdddfba1c9",
+    "ed778cb105b18cb2dffe5fc1c01edc805068bfc8b979b02da3e08868a04329e1"
+  ],
+  "inputs": {
+    "checkpoints_dir": "outputs/dam_stage6_results/checkpoints",
+    "stage6_dir": "outputs/dam_stage6",
+    "stage5_dir": "outputs/dam_stage5",
+    "vorosh_dir": "outputs/vorosh_final",
+    "downloads_dir": "~/Downloads",
+    "plan_sha256": "eddf4f847e2833f2b46df59b245e2748bd05a467797173132a002e42474dbc73",
+    "labels_sha256": "6a657e4e126f9fdc60fdad3762706e0bc30e696a9f502ba2e5c694e2ccec7686",
+    "protocol_sha256": "bb49928d7cfc91f7ac2a1776541257c0e308a7a8c2e4784c63e494ac52c90b27"
+  },
+  "inventory_counts": {
+    "expected_windows": 140,
+    "saved_windows": 133,
+    "usable_windows": 132,
+    "missing_windows": 7,
+    "qc_failed_windows": 1,
+    "complete_4horizon_dams": 33,
+    "complete_cases": 9,
+    "complete_controls": 24,
+    "archive_conflicts_vs_checkpoints": [],
+    "max_profile_repro_abs_diff": 9.41748907390405e-06,
+    "max_prelim_metrics_abs_diff": 0.0
+  },
+  "historical_localization_meta": {
+    "retrospective_atmospheric_caveat": "Cached pair archives for Sardoba (sardoba_absolute_pairs.npz) and Voroshilov (dam_transfer.zip, vorosh_crest (3).zip) apply trend2d atmospheric detrending on the full multi-year/seasonal stack before pair extraction; only pair subsetting and SBAS inversion are strictly causal at each cutoff.",
+    "sardoba_axis_transfer": {
+      "G2": {
+        "east_m": 450810.0,
+        "north_m": 4465267.3665269995,
+        "optical_waterline_m": 5110.76,
+        "s_on_optical_axis_m": 5759.166356690706,
+        "dist_to_optical_axis_m": 5.0,
+        "s_on_project_axis_m": 5088.19361073839,
+        "dist_to_project_axis_m": 29.19281149417033,
+        "dist_to_stage5_event_pt_m": 10.05254594016527
+      },
+      "C7600": {
+        "east_m": 450856.274895,
+        "north_m": 4467751.449576,
+        "optical_waterline_m": 7600.0,
+        "s_on_optical_axis_m": 8405.597031592968,
+        "dist_to_optical_axis_m": 14.99539167223756,
+        "s_on_project_axis_m": 7571.986111128257,
+        "dist_to_project_axis_m": 30.680181120588053,
+        "dist_to_stage5_event_pt_m": NaN
+      },
+      "C8650": {
+        "east_m": 451832.522112,
+        "north_m": 4467910.835066,
+        "optical_waterline_m": 8650.0,
+        "s_on_optical_axis_m": 9523.528559016819,
+        "dist_to_optical_axis_m": 7.500001395285008,
+        "s_on_project_axis_m": 8707.856656468455,
+        "dist_to_project_axis_m": 41.947297988512446,
+        "dist_to_stage5_event_pt_m": NaN
+      }
+    },
+    "vorosh_target_m": 86.93465835658087,
+    "vorosh_target_dist_to_axis_m": 2.600783640450603,
+    "vorosh_gpr_on_common_axis": {
+      "056": {
+        "start_m": 38.648576521645424,
+        "end_m": 72.79974035193709,
+        "length_along_axis_m": 34.151163830291665,
+        "max_perp_dist_m": 0.97997600087809
+      },
+      "042": {
+        "start_m": 101.14764065336865,
+        "end_m": 136.64307027919816,
+        "length_along_axis_m": 35.4954296258295,
+        "max_perp_dist_m": 2.2766700803222832
+      },
+      "063": {
+        "start_m": 29.47669798185493,
+        "end_m": 73.98531520820987,
+        "length_along_axis_m": 44.50861722635494,
+        "max_perp_dist_m": 9.62091143056228
+      },
+      "043": {
+        "start_m": 103.865214252042,
+        "end_m": 136.64711059610957,
+        "length_along_axis_m": 32.781896344067576,
+        "max_perp_dist_m": 11.428528733448669
+      },
+      "breach": {
+        "start_m": 74.44783117865782,
+        "end_m": 100.16511973650063,
+        "length_along_axis_m": 25.717288557842807,
+        "max_perp_dist_m": 3.1846726288941976
+      },
+      "west": {
+        "start_m": 14.83988578103241,
+        "end_m": 73.53156794897605,
+        "length_along_axis_m": 58.69168216794364,
+        "max_perp_dist_m": 4.525622360903286
+      },
+      "east": {
+        "start_m": 101.8974458704929,
+        "end_m": 194.56024374968084,
+        "length_along_axis_m": 92.66279787918793,
+        "max_perp_dist_m": 20.73711824446676
+      },
+      "crest": {
+        "start_m": 14.83988578103241,
+        "end_m": 194.56024374968084,
+        "length_along_axis_m": 179.72035796864841,
+        "max_perp_dist_m": 20.73711824446676
+      }
+    }
+  },
+  "missing_windows_diagnostics": {
+    "OH02490": {
+      "role": "case",
+      "registry_index": 14,
+      "selected_bid": "077_163486_IW1",
+      "orbit": "ASC",
+      "epsg": 32617,
+      "crop_lonlat": [
+        -80.594,
+        41.438399999999994,
+        -80.566,
+        41.4604
+      ],
+      "ref_lonlat": [
+        -80.588,
+        41.4544
+      ],
+      "n_planned_files": 43,
+      "missing_windows": [
+        "OH02490_365.npz",
+        "OH02490_180.npz",
+        "OH02490_90.npz",
+        "OH02490_30.npz"
+      ],
+      "catalog_bursts": [
+        {
+          "bid": "077_163486_IW1",
+          "orbit": "ASC",
+          "n_dates": 43,
+          "first": "2018-01-22",
+          "last": "2019-06-10"
+        },
+        {
+          "bid": "077_163487_IW1",
+          "orbit": "ASC",
+          "n_dates": 43,
+          "first": "2018-01-22",
+          "last": "2019-06-10"
+        }
+      ],
+      "known_failure_mode": "ASF/insardev transform reported empty intersection between burst 077_163486_IW1 and crop bbox. Verify one reference scene, real valid footprint, axis order, and dam/ref coverage before downloading full series; adjacent burst 077_163487_IW1 has identical 43 dates and is a candidate for a separate versioned run."
+    },
+    "IA00985": {
+      "role": "control",
+      "registry_index": 34,
+      "selected_bid": "136_290214_IW3",
+      "orbit": "ASC",
+      "epsg": 32615,
+      "crop_lonlat": [
+        -95.5602,
+        41.7917,
+        -95.5322,
+        41.813700000000004
+      ],
+      "ref_lonlat": [
+        -95.5542,
+        41.807700000000004
+      ],
+      "n_planned_files": 39,
+      "missing_windows": [
+        "IA00985_180.npz",
+        "IA00985_90.npz",
+        "IA00985_30.npz"
+      ],
+      "saved_failed_window": "IA00985_365.npz (insufficient_reference; do NOT overwrite/recompute under current QC)",
+      "catalog_bursts": [
+        {
+          "bid": "063_133418_IW1",
+          "orbit": "ASC",
+          "n_dates": 31,
+          "first": "2021-09-27",
+          "last": "2023-02-13"
+        },
+        {
+          "bid": "136_290214_IW3",
+          "orbit": "ASC",
+          "n_dates": 39,
+          "first": "2021-09-20",
+          "last": "2023-02-06"
+        }
+      ],
+      "raw_365_audit": {
+        "n_dates": 14,
+        "n_pairs": 42,
+        "graph_connected_components": 1,
+        "n_pixels_total": 12624,
+        "n_ref_pixels": 2049,
+        "n_bg_pixels": 9175,
+        "n_corridor_pixels": 1400,
+        "finite_frac_overall": 0.5744537992636852,
+        "finite_frac_ref": 0.025447953705640382,
+        "finite_frac_bg": 0.6321266381211885,
+        "finite_frac_corridor": 1.0,
+        "ref_coh_ge_045": 60,
+        "ref_per_pair_finite_min": 6,
+        "ref_per_pair_finite_median": 57.0,
+        "bg_coh_ge_045_all_finite": 5487,
+        "corridor_10m_dry_coh_ge_040": 58,
+        "ref_xy_bounds": [
+          287580.0,
+          4631334.0,
+          288068.0,
+          4631826.0
+        ],
+        "finite_xy_bounds": [
+          287284.0,
+          4629786.0,
+          289660.0,
+          4631550.0
+        ],
+        "diagnosis": "Burst 136_290214_IW3 valid footprint cuts across the NW corner of the crop where the automatic reference circle (lon-0.008, lat+0.005) sits: only 2.5% of ref pixels are finite (min 6 finite ref pixels in worst pair < 15 threshold). Meanwhile the dam corridor is 100% finite (58 dry pixels <=10m with coh>=0.40), SBAS graph has 1 component, and 5,487 background pixels are all-finite with coh>=0.45. Thus IA00985_365 is a valid scientific QC failure under the frozen reference rule; recovering 180/90/30 will likely encounter the same burst-edge ref clipping unless a separate versioned alternative dry reference or burst 063_133418_IW1 is used."
+      }
+    }
+  },
+  "figures": [
+    "fig1_availability_matrix.png",
+    "fig2_local_vs_peak_trajectories.png",
+    "fig3_inspection_budget.png",
+    "fig4_profiles_cases.png",
+    "fig5_historical_localization.png",
+    "fig6_ia00985_diagnostic.png"
+  ]
+}

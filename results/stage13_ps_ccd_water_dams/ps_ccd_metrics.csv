@@ -1,0 +1,6 @@
+site,orbit,event_date,dry_side,ps_n_dates,ps_fail_ds_n,ps_fail_ds_vel_med,ps_fail_ds_vel_p05,ps_fail_ds_vel_p95,ps_fail_ds_abs_max,ps_intact_ds_n,ps_intact_ds_vel_med,ps_diff_ds_med,ps_crest_fail_n,ps_crest_fail_vel_med,ps_crest_intact_n,ps_crest_intact_vel_med,ccd_n_pairs,ccd_n_px_fail,ccd_n_px_intact,ccd_base_delta_mean,ccd_base_delta_std,ccd_delta_14d,ccd_delta_30d,ccd_delta_60d,ccd_z_drop_14d,ccd_z_drop_30d,ccd_z_drop_60d,ccd_raw_fail_z_14d,ccd_raw_fail_z_30d,ccd_raw_intact_z_14d,ccd_raw_intact_z_30d
+edenville_2020,ASC,2020-05-19,right,75,0,,,,,167,-0.04,,0,,169,0.88,74,146,1600,-0.0362,0.026,-0.0106,-0.026,-0.0123,0.98,0.39,0.92,1.66,1.39,1.09,1.32
+toddbrook_2019,ASC,2019-08-01,left,146,27,-0.4,-1.28,0.32,2.88,33,-0.56,0.16,27,-0.52,36,-0.62,145,67,202,0.0112,0.0377,0.0344,0.029,0.0321,0.62,0.47,0.55,0.83,0.27,0.56,-0.14
+toddbrook_2019,DESC,2019-08-01,left,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+swar_chaung_2018,ASC,2018-08-29,left,59,0,,,,,1,-19.24,,0,,0,,57,71,2383,0.0902,0.0476,0.0251,0.0469,0.0544,-1.37,-0.91,-0.75,-1.21,-1.02,-0.55,-0.81
+swar_chaung_2018,DESC,2018-08-29,left,58,1,6.68,6.68,6.68,6.68,0,,,1,6.68,1,-18.56,57,71,2383,-0.0552,0.0461,-0.0846,-0.0805,-0.0943,-0.64,-0.55,-0.85,-0.63,-0.7,-0.44,-0.74

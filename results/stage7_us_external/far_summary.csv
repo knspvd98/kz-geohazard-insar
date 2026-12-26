@@ -1,0 +1,10 @@
+method,threshold_name,threshold_mmyr,n_controls,observed_dam_years,total_episodes,alerts_per_100_dam_years,ci_lo,ci_hi
+c_fixed_M,T_high_spec,20.6049,74,142.59,117,82.06,68.64,95.53
+c_fixed_M,T_balanced,19.3929,74,142.59,129,90.47,76.97,104.16
+c_fixed_M,T_legacy_20,20.0,74,142.59,126,88.37,74.78,101.92
+v_fixed_M,T_high_spec,20.6049,74,142.59,119,83.46,74.24,93.12
+v_fixed_M,T_balanced,19.3929,74,142.59,117,82.06,73.33,91.17
+v_fixed_M,T_legacy_20,20.0,74,142.59,116,81.35,72.27,90.82
+combined,T_high_spec,20.6049,109,209.94,183,87.17,76.54,97.72
+combined,T_balanced,19.3929,109,209.94,187,89.07,78.44,99.75
+combined,T_legacy_20,20.0,109,209.94,185,88.12,77.58,98.81

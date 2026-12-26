@@ -1,0 +1,13 @@
+cff-version: 1.2.0
+message: "If you use this code or data, please cite the repository below."
+title: "Operational Limits of Sentinel-1 InSAR for Embankment Dam Failure Screening: Matched Validation and False-Alarm Analysis"
+type: software
+authors:
+  - family-names: Konyspayev
+    given-names: Dias
+    email: knspvd@gmail.com
+    affiliation: "Kostanay Regional University, Kostanay, Kazakhstan"
+    alias: knspvd98
+repository-code: "https://github.com/knspvd98/crestguard"
+license: MIT
+date-released: "2026-12-26"

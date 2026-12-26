@@ -1,0 +1,8 @@
+paper,section,figure,definition,published_value,units,comparability
+10.1016/j.jag.2022.102849,2.2,S2,ISCE coregistration with PS and short-baseline networks,5 by 20,m approximate image resolution,Independent algorithms and processing support
+10.1016/j.jag.2022.102849,3.2,4,ASC scene range,2015-05-26 to 2020-12-25,date,Maps include post-event acquisitions
+10.1016/j.jag.2022.102849,3.2,4,DESC scene range,2015-05-20 to 2020-12-31,date,Maps include post-event acquisitions
+10.1016/j.jag.2022.102849,3.2,5,G2 north of drainage settlement rate,50 +/- 2,mm/yr,Published grid point without exact PS identities
+10.1016/j.jag.2022.102849,3.2,5,G3 adjacent settlement rate,42 +/- 4,mm/yr,Published grid point without exact PS identities
+10.1016/j.jag.2022.102849,3.2,5 and 7a,G2 minus G3 five-year settlement difference,47,mm,Absolute reported difference; 150m windows at the local G2 boundary are a different observable
+10.1016/j.jag.2022.102849,3.2,5d-f,East-west velocity magnitude over most crest,<5,mm/yr,Qualitative spatial benchmark

@@ -1,0 +1,130 @@
+{
+  "nisar_dates": [
+    "20260623",
+    "20260705",
+    "20260717",
+    "20260810",
+    "20260822",
+    "20260903",
+    "20260915",
+    "20260927",
+    "20261009",
+    "20261021",
+    "20261102",
+    "20261114",
+    "20261126",
+    "20261208"
+  ],
+  "s1_window": [
+    "20260702",
+    "20261123"
+  ],
+  "ips_sign": "UNW - IPS",
+  "los_sign": -1,
+  "metrics": {
+    "Full scene (QC S1)": {
+      "Zero baseline": {
+        "mae": 3.04,
+        "rmse": 3.96,
+        "r": 0.0,
+        "med": 0.0
+      },
+      "NISAR RAW (no deramp)": {
+        "mae": 16.97,
+        "rmse": 19.73,
+        "r": 0.075,
+        "med": -12.0
+      },
+      "NISAR RAW + deramp": {
+        "mae": 5.99,
+        "rmse": 8.27,
+        "r": 0.095,
+        "med": -4.3
+      },
+      "NISAR (UNW - IPS) + deramp": {
+        "mae": 15.57,
+        "rmse": 19.74,
+        "r": 0.464,
+        "med": -14.68
+      }
+    },
+    "Quiet natural steppe": {
+      "Zero baseline": {
+        "mae": 1.97,
+        "rmse": 2.24,
+        "r": 0.0,
+        "med": 0.0
+      },
+      "NISAR RAW (no deramp)": {
+        "mae": 15.14,
+        "rmse": 15.91,
+        "r": -0.308,
+        "med": 13.53
+      },
+      "NISAR RAW + deramp": {
+        "mae": 4.46,
+        "rmse": 5.58,
+        "r": 0.231,
+        "med": -5.65
+      },
+      "NISAR (UNW - IPS) + deramp": {
+        "mae": 20.06,
+        "rmse": 21.83,
+        "r": 0.702,
+        "med": -22.74
+      }
+    },
+    "Active signal |S1|>10mm": {
+      "Zero baseline": {
+        "mae": 12.74,
+        "rmse": 13.21,
+        "r": 0.0,
+        "med": 0.0
+      },
+      "NISAR RAW (no deramp)": {
+        "mae": 20.31,
+        "rmse": 24.08,
+        "r": 0.592,
+        "med": -29.19
+      },
+      "NISAR RAW + deramp": {
+        "mae": 12.13,
+        "rmse": 16.2,
+        "r": 0.554,
+        "med": -8.4
+      },
+      "NISAR (UNW - IPS) + deramp": {
+        "mae": 17.21,
+        "rmse": 20.64,
+        "r": 0.602,
+        "med": -25.93
+      }
+    },
+    "TSF Dam polygon": {
+      "Zero baseline": {
+        "mae": 10.6,
+        "rmse": 11.83,
+        "r": 0.0,
+        "med": 0.0
+      },
+      "NISAR RAW (no deramp)": {
+        "mae": 11.5,
+        "rmse": 15.36,
+        "r": 0.531,
+        "med": -18.32
+      },
+      "NISAR RAW + deramp": {
+        "mae": 10.44,
+        "rmse": 15.58,
+        "r": 0.522,
+        "med": -15.12
+      },
+      "NISAR (UNW - IPS) + deramp": {
+        "mae": 11.18,
+        "rmse": 17.38,
+        "r": 0.51,
+        "med": -11.57
+      }
+    }
+  }
+}

@@ -1,0 +1,328 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=2.25cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{natbib}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage{caption}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!60!black,
+  citecolor=blue!60!black,
+  urlcolor=blue!60!black,
+  pdfauthor={Dias Konyspayev},
+  pdftitle={Operational Limits of Sentinel-1 InSAR for Embankment Dam Failure Screening: Matched Validation and False-Alarm Analysis}
+}
+
+\input{generated/macros.tex}
+
+\title{Operational Limits of Sentinel-1 InSAR for Embankment Dam Failure Screening:\\Matched Validation and False-Alarm Analysis}
+
+\author{Dias Konyspayev\\[4pt]
+\small Kostanay Regional University, Kostanay, Kazakhstan\\
+\small \texttt{knspvd@gmail.com}}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Free Sentinel-1 InSAR is widely applied in post-failure dam investigations, yet retrospective studies rarely quantify prospective discrimination, false-alarm burden, or mechanism specificity. We evaluate pre-event-only Sentinel-1 InSAR across Central Asian transfer sites, a blinded 1:3 length-matched 148-dam (209.9 dam-year) continental US benchmark, and four pixel-verified ($z=17$--$19$) global water-retaining dam failures. Temporal models tuned to Sardoba did not beat persistence externally, and top-5\% anomalies rarely repeated (\SardobaExtRepHit/\SardobaExtRepVer). In the US benchmark, length matching erased the pilot $C_{30}-V_{30}$ advantage ($\Delta\mathrm{AUC}$: $\SsixCVDelta \to \SsevenCVFullDelta$), leaving modest geotechnical discrimination ($D_{\mathrm{local}}^{\mathrm{spatial}}$ $\mathrm{AUC}=\SsevenDlsAUC$, $n=\SsevenNGeoTotal$) and chance performance on overtopping ($\SsevenHydroDlsAUC$). At the frozen pilot threshold ($20.6$~mm~yr$^{-1}$), $C_{30}$ flagged $8/34$ ($23.5\%$) geotechnical cases and $23/98$ ($23.5\%$) controls, yielding \SsevenCombHighRate{} false-alarm episodes per 100 dam-years (fixed-$M$: \SsevenFARHighRate{}--\SsevenFARBalRate{}). Dropping $15\to 10$ epochs inflated raw $M_0$ by $+83.3\%$ ($90.9\%$ of alarms at 20~ep/100~dy occurred at $\le 12$ epochs); pair-graph normalization ($M_2$) cut inflation to $+6.9\%$. At $\mathrm{FAR}\approx 20$~ep/100~dy, unconfirmed detection reached $0/34$ incidents ($0/7$ failures) for $M_0$ and $2/34$ ($1/7$ failures) for $M_2$/$M_4$. On Lake Kimble Dam ($1/7$, in-sample), $M_2$ and extreme-value-adjusted $M_4$ lowered unconfirmed control rates from $35.89$ to $10.77$ and $3.59$~ep/100~dy ($21.74\to 0.99$ confirmed). On an 82-dam internal holdout of the same 148-dam US cohort, multiphysics fusion collapsed ($0.758\to 0.553$ vs.\ InSAR $0.654$), and 33 tailings dams hovered near chance ($0.518$--$0.544$). Across Toddbrook (near-breach spillway collapse), Edenville, Swar Chaung, and Spencer, no confirmed precursory deformation emerged. Prospective multi-year testing is required before operational deployment.
+\end{abstract}
+
+\section{Introduction}\label{sec:intro}
+Satellite Synthetic Aperture Radar Interferometry (InSAR) enables millimeter-to-centimeter tracking of surface displacement along embankment dam crests without in situ instrumentation \citep{ferretti2001ps,berardino2002sbas,ferretti2011squeesar}. Post-event investigations have documented localized settlement or differential crest deformation before major collapses, including the 2020 Sardoba Reservoir breach in Uzbekistan \citep{xie2022sardoba} and the 2024 Voroshilov Reservoir failure in Kazakhstan \citep{voroshilov2025}. Slope-monitoring syntheses similarly emphasize that retrospective acceleration fits depend strongly on coherent target density and observation cadence \citep{carla2019}.
+
+The scope of prospective portfolio-level screening differs fundamentally from retrospective physical reconstruction. For example, \citet{xie2022sardoba} analyzed the known Sardoba breach site after failure using multi-year Sentinel-1 observations to reconstruct pre-breach deformation kinematics and localize embankment distress. By contrast, an operational screening system monitoring hundreds of dams must make strictly pre-event-only decisions prior to any known incident date, evaluate scores against length-matched non-failing controls, quantify false-alarm rates per 100 dam-years, and separate slow geotechnical creep from rapid hydrological overtopping, spillway collapse, or ice-jam breaching \citep{ferc2022edenville,balmforth2020toddbrook,kyaw2023swadam,asdso2020spencer,unosat2023derna}. Throughout this paper, we use temporally restricted (pre-event-only) processing---excluding all SAR acquisitions, interferograms, and auxiliary data dated after each cutoff $t_c$---to represent retrospective forecasting conditions without implying statistical causal inference.
+
+This study presents a sequential operational audit of open Sentinel-1 SLC bursts processed with PyGMTSAR/insardev \citep{pechnikov_pygmtsar} and public dam inventories \citep{asdso_database,usace_nid,usgs_3dep}. We document both positive and negative outcomes across: (i) Central Asian cross-site transfer benchmarks centered on Sardoba and Voroshilov; (ii) an initial US pilot exposing crest-length confounding followed by a blinded, length-matched 148-dam US confirmatory validation; (iii) diagnosis and mathematical correction of missing-epoch SBAS network-variance bias; (iv) a temporally restricted 49-dam multiphysics ablation summarized alongside independent holdout and tailings-dam transfer checks; and (v) pixel-verified ($z=17$--$19$) forensic audits of four major global water-retaining dam failures. A crosswalk mapping internal repository archives to each manuscript section is provided in Supplementary Table~S0.
+
+\section{Study Sites and Independent Validation Design}\label{sec:sites}
+Figure~\ref{fig:design} shows the geographic distribution and sample-size progression across the continental US cohorts. All US dams in the pilot and confirmatory cohorts are separated by at least 5~km from one another and from every Eurasian or African reference site.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig1_multi_stage_design.pdf}
+  \caption{Geographic distribution and sample-size progression across core US and Central Asian cohorts. Panel A shows independent continental US embankment-dam cohorts (pilot triangles; confirmatory geotechnical cases, overtopping negative controls, and matched controls) with minimum pairwise separation above \SsevenMinInternalKm~km. Panel B shows complete analyzed dams across the sequential study phases; subsequent variance-bias, multiphysics, and global forensic analyses build on the confirmatory US cohort plus four additional large water-retaining dams.}
+  \label{fig:design}
+\end{figure}
+
+\paragraph{Central Asian reference and transfer sites.}
+Dual-orbit 16~m Sentinel-1 SBAS stacks were constructed at Sardoba Reservoir (Uzbekistan, 2020 breach) and 8~m seasonal stacks at Voroshilov Reservoir (Kazakhstan, 2024 failure). Cross-site forecast transfer and anomaly repeatability were evaluated across five additional Central Asian dams and tailings facilities: Shardara, Aktogay, Karat, SSGPO, and Verkhnetobolskoye (19 dam-seasons, 27 orbit networks, 1{,}715 interferograms). Mechanism holdout tests re-inverted strictly pre-event-only pair subsets up to fixed lead times before failure on early optical crest axes.
+
+\paragraph{US pilot and length-matched confirmatory benchmark.}
+An initial US pilot assembled \SsixNComplete{} completely processed embankment dams (\SsixNCases{} incidents, \SsixNControls{} controls) at 8~m pixel spacing. For each evaluation date $t_c$, two independent SBAS networks are inverted, each using 180 days of acquisitions: a target window ending 30 days before $t_c$ and a baseline window ending 365 days before $t_c$. Subscripts $30$ and $365$ denote these lead times, not window lengths. To eliminate outcome selection and crest-length confounding discovered in the pilot, the confirmatory benchmark drew a fresh pool of \SsevenNBlindPool{} continental US candidates from ASDSO \citep{asdso_database} and USACE NID \citep{usace_nid}. All \SsevenExcludedAnchors{} prior anchors (8 Eurasian/African sites and 45 pilot-pool sites) were excluded with a minimum haversine buffer of \SsevenMinExclKm~km (zero NID collisions; minimum internal separation \SsevenMinInternalKm~km). NAIP imagery, Sentinel-2 reflectance, USGS 3DEP DEMs \citep{usgs_3dep}, and ERA5 meteorology were fetched blind to outcome labels. Crest axes were traced automatically and audited against an independent tracer ($n=\SsevenGeomAuditN$, median offset \SsevenGeomOffsetMed~m). After visual screening and a 1-scene SLC burst preflight ($n=\SsevenPreflightN$, 100\% passed), \SsevenNPlanned{} dams were matched 1:3 on crest length ($\pm 25\%$), orbit direction, and calendar season ($\pm 0$~d), then frozen in a label-free plan archive before SAR processing. A dam enters the geotechnical stratum if a geotechnical mechanism appears among its top two reported mechanisms; consequently, of the 34 geotechnical cases only 7 are confirmed failures (27 are non-failure incidents), and by primary mechanism (\texttt{incident\_mech\_1}) two failures (Baxley 501, Crawford Pond) are coded as overtopping and one (Wright) as debris clogging. Of \SsevenNPlanned{} planned dams, \SsevenNUsable{} completed all three pre-event-only SBAS networks cleanly (445/447 windows; 2 missing catalog scenes on a single control dam; zero SBAS failures; \SsevenNFutureLeaks{} future-date leaks).
+
+\paragraph{Multiphysics subset and additional out-of-sample checks.}
+A temporally restricted 49-dam multiphysics cohort paired 44 matched US dams (11 incidents: 7 geotechnical, 4 hydrological overtopping; 33 controls) with 5 global water-retaining failures (Edenville 2020, Toddbrook 2019, Swar Chaung 2018, Spencer 2019, and Sardoba 2020). All channels were retrieved with $t < t_{\mathrm{event}}$ and normalized strictly against each dam's own historical baseline at nominal lead times of 1, 7, and 30~d: Open-Meteo ERA5-Land precipitation and soil moisture (49/49), GloFAS discharge (49/49), JRC Global Surface Water masks (49/49), Sentinel-1 RTC backscatter and water proxies (49/49), Sentinel-2 L2A moisture, vegetation, and bare-soil indices (49/49), and Landsat C2 L2 thermal infrared (\texttt{lwir11}, restricted to crest length $\ge 300$~m: 5/5 global, 0/44 US dams whose crests span 167.5--281.1~m, median 212.1~m). Two additional out-of-sample checks are summarized in Section~\ref{sec:multiphysics} and documented in full in Supplementary Sections~S5 and~S6: (i) a frozen, pre-registered 82-dam internal holdout split of the same 148-dam US cohort (21 geotechnical cases, 61 matched controls, zero overlap with the 50-dam development split; plus 16 overtopping controls) and (ii) an external 33-site tailings storage facility (TSF) validation (12 geotechnical failures, 2 overtopping failures, and 19 controls).
+
+\paragraph{Historical large-dam forensic sites.}
+Four major global water-retaining failures---Toddbrook (2019-08-01, UK), Edenville (2020-05-19, Michigan, USA), Swar Chaung / Swa Dam (2018-08-29, Myanmar), and Spencer (2019-03-14, Nebraska, USA)---were audited using manually digitized $z=17$--$19$ dry-embankment and breach/spillway polygons verified against pre- and post-failure satellite imagery. For Toddbrook, Edenville, and Swar Chaung, we paired 12~m SBAS (2D vertical/east--west decomposition for dual-orbit Toddbrook and Swar Chaung; ascending LOS for Edenville) with full-resolution pixelwise PS-InSAR (1D linear fit, no Goldstein smoothing, coherence $\ge 0.50$) and 8~m 12-day consecutive coherent change detection (CCD, 6--24~d pairs). Spencer was evaluated using ascending LOS SBAS only.
+
+\section{InSAR Processing and Network-Variance Correction}\label{sec:methods}
+
+\subsection{Temporally Restricted SBAS Processing and Crest Contrast Scores}
+Each orbit stack is processed with Copernicus GLO-30 terrain correction, Enhanced Spectral Diversity burst alignment across overlapping bursts, persistent-scatterer stability weighting, joint-burst 2D spatial trend detrending, and Goldstein-filtered short-baseline interferograms ($\Delta t \le 48$~d, $|B_\perp| \le 180$~m). Unwrapped networks are anchored to coherent dry background pixels outside the reservoir and embankment footprint. For each evaluation date $t_c$, two independent SBAS networks are inverted, each using 180 days of acquisitions: a target window ending 30 days before $t_c$ and a baseline window ending 365 days before $t_c$. Subscripts $30$ and $365$ denote these lead times, not window lengths (an intermediate 180-day-lead network is also processed for completeness). Every network strictly drops any acquisition or pair dated after its window end and re-inverts the SBAS system independently.
+
+Along each dam's dry crest axis $s$, we place 25~m centers $s_i \in S$ (step 5~m) backed by three contiguous 25~m segments (left, center, right) within $\le 10$~m of the centerline, coherence $\ge 0.40$, and $\ge 2$ dry pixels per segment. Denoting median segment LOS velocities (mm~yr$^{-1}$) in window $W$ by $(l_W, m_W, r_W)$, we define:
+\begin{align}
+  v_W(s_i) &= |m_W|, \quad
+  g_W(s_i) = \tfrac{1}{2}|r_W - l_W|, \quad
+  \kappa_W(s_i) = \bigl|m_W - \tfrac{1}{2}(l_W + r_W)\bigr|, \label{eq:seg_vel} \\
+  sc_W(s_i) &= \tfrac{1}{2}\bigl(g_W(s_i) + \kappa_W(s_i)\bigr), \quad
+  c_W(s_i) = \tfrac{1}{3}\bigl(v_W(s_i) + g_W(s_i) + \kappa_W(s_i)\bigr), \label{eq:sc_c}
+\end{align}
+with dam-level maxima $V_W = \max_{s_i \in S_W} v_W(s_i)$, $S_{\max} = \max_{s_i \in S_{30}} sc_{30}(s_i)$, and\linebreak $C_W = \max_{s_i \in S_W} c_W(s_i)$. On the common crest stations $S = S_t \cap S_b$ shared by the target 180-day network ($t$, ending 30~d before $t_c$) and baseline 180-day network ($b$, ending 365~d before $t_c$), the primary comparison scores are:
+\begin{align}
+  D_{\mathrm{peak}} &= \max_{s_i \in S} c_t(s_i) - \max_{s_j \in S} c_b(s_j), \label{eq:dpeak} \\
+  D_{\mathrm{local}} &= \max_{s_i \in S}\bigl(c_t(s_i) - c_b(s_i)\bigr), \label{eq:dlocal} \\
+  M_0 \equiv D_{\mathrm{local}}^{\mathrm{spatial}} &= \max_{s_i \in S}\bigl(sc_t(s_i) - sc_b(s_i)\bigr). \label{eq:m0}
+\end{align}
+The confirmatory benchmark also pre-registered a length-standardized endpoint, $C_{30,\mathrm{fixed}\,M}$ (and $V_{30,\mathrm{fixed}\,M}$), evaluated over exactly $M=6$ non-overlapping 25~m centers evenly spaced along the supported dry crest.
+
+\subsection{Pre-Event Network-Variance Normalization and Extreme-Value Correction}
+In short rolling SBAS windows, dropping only a few acquisitions reduces temporal leverage and weakens the interferogram-pair incidence graph, inflating estimated velocity slopes even in pure noise. From a window's acquisition dates $d_1,\dots,d_n$ (converted to years $t_k = (d_k - d_1)/365.25$, centered $\tilde{t}_k = t_k - \bar{t}$) and its $m$ interferogram pairs $e_r = (i_r, j_r)$, we construct the pair-incidence matrix $\mathbf{G} \in \mathbb{R}^{m \times n}$ with $G_{r,i_r}=-1$ and $G_{r,j_r}=+1$, and compute strictly pre-event-only theoretical slope-uncertainty factors (in yr$^{-1}$) that depend solely on network geometry and not on observed displacements:
+\begin{align}
+  s_{tt} &= \sum_{k=1}^{n} \tilde{t}_k^2, \qquad
+  \mathbf{c} = \frac{\tilde{\mathbf{t}}}{s_{tt}}, \qquad
+  \gamma_{\mathrm{epoch}} = \frac{1}{\sqrt{s_{tt}}}, \label{eq:gamma_epoch} \\
+  \gamma_{\mathrm{pair}} &= \sqrt{\mathbf{c}^\top (\mathbf{G}^\top \mathbf{G})^+ \mathbf{c}}, \qquad
+  \gamma_{\mathrm{comb}} = \sqrt{\gamma_{\mathrm{epoch}}^2 + \gamma_{\mathrm{pair}}^2}, \label{eq:gamma_comb}
+\end{align}
+where $(\cdot)^+$ denotes the Moore--Penrose pseudoinverse (tolerance $10^{-12}$). Using target/baseline factors $(\gamma_{\cdot,t}, \gamma_{\cdot,b})$ across the $N = |S|$ common crest stations ($N \ge 3$), we define six screening scores:
+\begin{align}
+  M_1 &= \max_{s_i \in S}\left(\frac{sc_t(s_i)}{\gamma_{\mathrm{epoch},t}} - \frac{sc_b(s_i)}{\gamma_{\mathrm{epoch},b}}\right), \label{eq:m1} \\
+  M_2 &= \max_{s_i \in S}\left(\frac{sc_t(s_i)}{\gamma_{\mathrm{comb},t}} - \frac{sc_b(s_i)}{\gamma_{\mathrm{comb},b}}\right), \label{eq:m2} \\
+  M_3 &= \max_{s_i \in S}\frac{sc_t(s_i) - sc_b(s_i)}{\sqrt{\gamma_{\mathrm{comb},t}^2 + \gamma_{\mathrm{comb},b}^2}}, \label{eq:m3} \\
+  M_4 &= \frac{M_2}{\sqrt{2\ln\!\bigl(\max(N, 2)\bigr)}}. \label{eq:m4}
+\end{align}
+Here $M_1$ normalizes solely by temporal leverage ($\gamma_{\mathrm{epoch}}$), $M_2$ incorporates both temporal leverage and pair-graph connectivity ($\gamma_{\mathrm{comb}}$), $M_3$ applies Studentized quadratic differencing, and $M_4$ divides $M_2$ by the Gaussian extreme-value factor $\sqrt{2\ln(\max(N,2))}$ to account for taking the maximum over $N$ spatial crest stations (not empirical-variance scaling). Finally, $M_5$ enforces strict abstention whenever $\min(n_t, n_b) < 13$ epochs.
+
+Mathematically, $\gamma_{\mathrm{comb}}$ (Eq.~\eqref{eq:gamma_comb}) serves as an analytically motivated approximate variance-inflation factor combining two distinct acquisition-network error modes under equal-weight variance scaling: (i) uncorrelated per-epoch phase or atmospheric noise propagating into a linear slope with standard error proportional to $\gamma_{\mathrm{epoch}} = s_{tt}^{-1/2}$, and (ii) pair-level interferogram or unwrapping noise propagated through the incidence-matrix pseudoinverse with standard error proportional to $\gamma_{\mathrm{pair}}$ (Eq.~\eqref{eq:gamma_comb}). Because both terms depend on the same acquisition-network graph and exact site-specific noise weights vary across atmospheric and decorrelation regimes, $\gamma_{\mathrm{comb}}$ is treated as a first-order, parameter-free approximation validated empirically by the epoch-drop stress test ($M_2$: $+83.3\% \to +6.9\%$). Similarly, $M_4 = M_2 / \sqrt{2\ln(\max(N,2))}$ is an approximate Gaussian extreme-value multiplicity correction for taking the maximum over $N$ crest stations. Adjacent 25~m crest segments sampled at 5~m spacing overlap spatially, so the effective number of independent trials satisfies $N_{\mathrm{eff}} < N$; because the extreme-value scaling varies only weakly with $N$ via $\sqrt{\ln N}$, $\sqrt{2\ln(\max(N,2))}$ provides a conservative, analytically motivated upper-bound normalization rather than an exact independence assumption.
+
+The synthetic $15\to 12\to 10$ epoch-drop stress test ($n=44$ matched geotechnical controls with $\ge 15$ epochs, 3 random connected-network draws per target, re-solved with the frozen SBAS pipeline) directly evaluated $M_0$, $C_{30}$, $S_{\max}$, $M_3$, $M_1$, and $M_2$. Because $M_4$ adds a deterministic spatial-multiplicity divisor for a fixed dam's station count $N$, and $M_5$ abstains below 13 epochs, their behavior under operational thresholds was evaluated separately on the full 1{,}357 rolling lag-11 control pairs and leave-one-epoch-out (LOO) checks.
+
+\subsection{Statistical Evaluation}
+Discrimination metrics (ROC-AUC \citep{hanley1982roc}, Average Precision, and paired $\Delta\mathrm{ROC\text{-}AUC}$ \citep{delong1988roc}) use stratified bootstrap 95\% confidence intervals (10{,}000 resamples for confirmatory US validation; 5{,}000 for network-variance comparisons). Operational alert burden is quantified in clustered episodes per 100 dam-years (90-day episode clustering) with dam-clustered bootstrap CIs. Post-SAR covariate balance is audited with Kolmogorov--Smirnov (KS) and Mann--Whitney U tests.
+
+\section{Cross-Site Validation and False-Alarm Burden}\label{sec:validation}
+
+\subsection{Central Asian Transfer and Anomaly Repeatability}
+At Sardoba, the spatial contrast slope at the May 2020 breach zone (G2) attenuated monotonically across five full seasons (June--March): \SardobaGtwoA, \SardobaGtwoB, \SardobaGtwoC, \SardobaGtwoD, and \SardobaGtwoE~mm~yr$^{-1}$ (Figure~\ref{fig:transfer}B). Extending the final window to April 2020 yielded \SardobaGtwoApr~mm~yr$^{-1}$, while the trailing 90-day slope shifted from \SardobaGtwoNinetyMar~mm~yr$^{-1}$ (ending 24 March) to \SardobaGtwoNinetyApr~mm~yr$^{-1}$ (ending 17 April) using eight dates per window, insufficient to establish stable acceleration.
+
+Across six Central Asian reservoirs and tailings dams (Table~\ref{tab:stage2}; Figure~\ref{fig:transfer}A), a logarithmic-time decay model lowered 62--90~d contrast forecast RMSE by \SardobaLogGainPct\% versus persistence at Sardoba (\SardobaLogRMSE{} vs.\ \SardobaZeroRMSE~mm), but did not outperform persistence on any of the five external facilities. Adding reservoir level (\SardobaLevelRMSE~mm) or storage volume (\SardobaVolRMSE~mm) did not improve Sardoba forecasts. At Voroshilov (crest length 180.5~m), a 2023 full-season dual-orbit contrast maximum occurred near the later breach zone, but independent reproduction of published multi-year LOS velocities \citep{voroshilov2025} was not achieved, and pixel coherence fell near 0.40--0.45 during the breach interval.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Cross-site 62--90~d spatial contrast forecast RMSE (mm) across Central Asian dams and tailings facilities.}
+  \label{tab:stage2}
+  \input{generated/tables/tab_stage2_rmse.tex}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig2_sardoba_transfer.pdf}
+  \caption{Cross-site forecast transfer and Sardoba breach-zone history. Panel A compares 62--90~d spatial contrast forecast RMSE across six Central Asian sites. Panel B shows the Sardoba G2 spatial contrast slope over five full seasons (Jun--Mar) and trailing 90-day windows, illustrating attenuation rather than monotonic pre-breach acceleration.}
+  \label{fig:transfer}
+\end{figure}
+
+Under the 150~m baseline geometry, only \SardobaRepHit/\SardobaRepVer{} top-5\% spatial contrast anomalies repeated in the same direction during the next season at Sardoba, and only \SardobaExtRepHit/\SardobaExtRepVer{} repeated externally (Figure~\ref{fig:stage5}A). In 2020 mechanism holdout tests at Sardoba ($n=9$ dates; Figure~\ref{fig:stage5}B), persistence yielded \SardobaMechPers~mm RMSE at G2, comparable to log-time (\SardobaMechLog~mm) and seasonal FEM simulation (\SardobaMechFem~mm), while supplying future observed reservoir loads lowered hindcast RMSE modestly to \SardobaMechObs~mm.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig3_stage5_repeat_mechanisms.pdf}
+  \caption{Anomaly repeatability and mechanism holdout tests. Panel A shows next-season repeat rates for top-5\% spatial contrast anomalies (150~m baseline). Panel B compares 2020 forecast RMSE at Sardoba breach zone G2 and control sections (C7600, C8650).}
+  \label{fig:stage5}
+\end{figure}
+
+\subsection{US Pilot Confounding and Confirmatory Matched Validation}
+In the initial US pilot ($n=\SsixNComplete$: \SsixNCases{} incidents, \SsixNControls{} controls), $C_{30}$ achieved $\mathrm{ROC\text{-}AUC}=\SsixCthirtyAUC$ ([\SsixCthirtyCILo, \SsixCthirtyCIHi]) versus $\SsixVthirtyAUC$ ([\SsixVthirtyCILo, \SsixVthirtyCIHi]) for $V_{30}$ ($\Delta=\SsixCVDelta$ [\SsixCVCILo, \SsixCVCIHi]; Table~\ref{tab:stage6}). Equalizing to $M=3$ centers shifted $D_{\mathrm{local}}$ from \SsixDlocalAUC{} to \SsixEqThreeDlocalAUC{} and $C_{30}$ to \SsixEqThreeCthirtyAUC, while restricting to non-overlapping 25~m centers raised $C_{30}$ to \SsixNonOvCthirtyAUC{} (Figure~\ref{fig:stage6}B), exposing confounding by crest length and sampled-center count.
+
+\begin{table}[htbp]
+  \centering
+  \caption{US pilot discrimination ($n=\SsixNComplete$; \SsixNCases{} incidents, \SsixNControls{} controls) on common 365-day-lead and 30-day-lead centers.}
+  \label{tab:stage6}
+  \input{generated/tables/tab_stage6_summary.tex}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig4_stage6_pilot_and_confounding.pdf}
+  \caption{US pilot discrimination and confounding diagnostics. Panel A plots ROC-AUC with 95\% stratified bootstrap intervals ($n=\SsixNComplete$). Panel B shows how restricting the number or overlap of sampled 25~m centers alters ROC-AUC.}
+  \label{fig:stage6}
+\end{figure}
+
+In the blinded, length-matched confirmatory cohort (\SsevenNUsable/\SsevenNPlanned{} usable), Table~\ref{tab:s7balance} verifies tight post-SAR covariate balance in the primary geotechnical stratum ($n=\SsevenNGeoTotal$: \SsevenNGeoCases{} cases, \SsevenNGeoControls{} controls), including median crest length (\SsevenMedLenCase{} vs.\ \SsevenMedLenCtrl~m, KS $p=\SsevenLenKSp$) and 30-day epoch count (KS $p=\SsevenEpochKSp$).
+
+\begin{table}[htbp]
+  \centering
+  \caption{Post-SAR covariate balance in the confirmatory geotechnical stratum ($n=\SsevenNGeoTotal$).}
+  \label{tab:s7balance}
+  \input{generated/tables/tab_stage7_balance.tex}
+\end{table}
+
+Table~\ref{tab:s7primary} and Figure~\ref{fig:stage7main} demonstrate that matching eliminated the apparent $C_{30}-V_{30}$ advantage ($\Delta=\SsevenCVFullDelta$ [\SsevenCVFullCILo, \SsevenCVFullCIHi] on $n=\SsevenNGeoTotal$; pre-registered fixed-$M$ endpoint $C_{30,\mathrm{fixed}\,M}$ $\mathrm{AUC}=0.612$ vs.\ $V_{30,\mathrm{fixed}\,M}$ $\mathrm{AUC}=0.608$, $\Delta=\SsevenFMDelta$ [\SsevenFMCILo, \SsevenFMCIHi], $n=\SsevenNFM$, abstention $\SsevenAbstainedPct\%$). Same-patch spatial contrast intensification $D_{\mathrm{local}}^{\mathrm{spatial}}$ achieved $\mathrm{ROC\text{-}AUC}=\SsevenDlsAUC$ ([\SsevenDlsCILo, \SsevenDlsCIHi], AP \SsevenDlsAP{}) on geotechnical incidents while remaining near chance on hydrological overtopping negative controls ($n=\SsevenNHydroTotal$, $\mathrm{ROC\text{-}AUC}=\SsevenHydroDlsAUC$). Paired comparison favored fixed-patch intensification over peak-migration difference ($D_{\mathrm{local}}-D_{\mathrm{peak}}=\SsevenDLDPDelta$ [\SsevenDLDPCILo, \SsevenDLDPCIHi], $P(\Delta>0)=\SsevenDLDPProb\%$; all strata combined \SsevenAllDLDPProb\%).
+
+\begin{table}[htbp]
+  \centering
+  \caption{Confirmatory discrimination across the matched geotechnical stratum ($n=\SsevenNGeoTotal$) and hydrological overtopping negative-control stratum ($n=\SsevenNHydroTotal$).}
+  \label{tab:s7primary}
+  \input{generated/tables/tab_stage7_primary.tex}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig5_stage7_confirmatory_roc_budget.pdf}
+  \caption{Confirmatory ROC-AUC with 95\% stratified bootstrap confidence intervals for the matched geotechnical stratum (Panel A) and hydrological overtopping negative controls (Panel B).}
+  \label{fig:stage7main}
+\end{figure}
+
+Under a 10\% inspection budget ($k=\SsevenBudgetTenK/\SsevenNGeoTotal$; Table~\ref{tab:s7budget}), $D_{\mathrm{local}}^{\mathrm{spatial}}$, $C_{30}$, and $V_{30}$ each captured \SsevenBudgetTenHits/\SsevenNGeoCases{} geotechnical incidents versus \SsevenBudgetTenRand{} expected at random. Enforcing the strict $M=6$ non-overlapping rule incurred \SsevenAbstainedPct\% abstention and wide Manski bounds (Supplementary Section~S3). Subgroup sensitivity (Figure~\ref{fig:stage7sens}) showed modest positive shifts mainly on shorter dams (150--250~m) and ascending tracks.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Expected geotechnical incident captures under 10\% and 20\% inspection budgets ($n=\SsevenNGeoTotal$, \SsevenNGeoCases{} cases).}
+  \label{tab:s7budget}
+  \input{generated/tables/tab_stage7_budget.tex}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.86\textwidth]{figures/fig6_stage7_sensitivity_and_forest.pdf}
+  \caption{Subgroup sensitivity for $\Delta\mathrm{ROC\text{-}AUC}$ ($C_{30,\mathrm{fixed}\,M} - V_{30,\mathrm{fixed}\,M}$) stratified by orbit direction, crest length, and incident severity.}
+  \label{fig:stage7sens}
+\end{figure}
+
+\subsection{Operational False-Alarm Audit and Missing-Epoch Variance Bias}
+Rolling 180-day windows stepped every 30 days evaluated across \SsevenCombFARControls{} satisfactory matched controls spanning \SsevenCombDamYears{} observed dam-years (full-crest \texttt{combined}; \SsevenFARControls{} controls and \SsevenDamYears{} dam-years under strict fixed-$M$) reveal severe false-alarm burden under frozen pilot thresholds (Table~\ref{tab:s7far}; Figure~\ref{fig:far}). At the frozen pilot high-specificity threshold (\SsevenFARHighThr~mm~yr$^{-1}$), full-crest $C_{30}$ flagged $8/34$ ($23.5\%$) geotechnical cases and $23/98$ ($23.5\%$) matched controls---indistinguishable from chance. For $C_{30,\mathrm{fixed}\,M}$, rates reached \SsevenFARHighRate{} ([\SsevenFARHighCILo, \SsevenFARHighCIHi]) episodes per 100 dam-years at \SsevenFARHighThr~mm~yr$^{-1}$, \SsevenFARBalRate{} ([\SsevenFARBalCILo, \SsevenFARBalCIHi]) at the balanced threshold (\SsevenFARBalThr~mm~yr$^{-1}$), and \SsevenFARLegRate{} ([\SsevenFARLegCILo, \SsevenFARLegCIHi]) at the legacy threshold (\SsevenFARLegThr~mm~yr$^{-1}$). Across all \SsevenCombFARControls{} controls (\SsevenCombDamYears{} dam-years), full-crest \texttt{combined} yielded \SsevenCombHighRate{} ([\SsevenCombHighCILo, \SsevenCombHighCIHi]) episodes per 100 dam-years. Abstention peaked in July during maximum vegetation decorrelation (Figure~\ref{fig:far}B).
+
+\begin{table}[htbp]
+  \centering
+  \caption{Operational false-alarm rates per 100 dam-years using frozen pilot thresholds on matched US controls.}
+  \label{tab:s7far}
+  \input{generated/tables/tab_stage7_far.tex}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig7_operational_far_and_seasonality.pdf}
+  \caption{Operational false-alarm audit on matched satisfactory US controls. Panel A reports episode rates per 100 dam-years (95\% dam-clustered CI) at frozen pilot thresholds for \texttt{c\_fixed\_M}. Panel B shows monthly abstention and alert fractions across rolling 180-day windows stepped every 30 days.}
+  \label{fig:far}
+\end{figure}
+
+Auditing all 1{,}357 lag-11 control pairs isolates missing-epoch variance inflation as a major driver of this false-alarm burden (Figure~\ref{fig8:stage11}). Distinct from the $209.94$ single-window control dam-years above, lag-11 pair evaluation spans $111.46$ control dam-years unconfirmed and $101.19$ control dam-years under 2-window confirmation. At the threshold yielding $\approx 20$ episodes per 100 dam-years ($19.74$ unconfirmed; $M_0 \ge 23.48$~mm~yr$^{-1}$), 20/22 (90.9\%) false-alarm episodes initiated in windows with $\le 12$ epochs. At this operational false-alarm level ($\mathrm{FAR}\approx 20$~ep/100~dy unconfirmed), hit rates were $0/34$ incidents ($0/7$ confirmed failures) for raw $M_0$, and only $2/34$ incidents ($5.9\%$) and $1/7$ confirmed failures ($14.3\%$) for both $M_2$ and $M_4$. In the synthetic epoch-drop stress test ($n=44$ controls; Figure~\ref{fig8:stage11}A), dropping $15\to 12$ epochs inflated raw $M_0$ by $+46.6\%$ ($38/44$ dams increased) and dropping $15\to 10$ epochs inflated $M_0$ by $+83.3\%$ ($36/44$ increased). Over the same drops, $S_{\max}$ inflated by $+21.6\%$ and $+54.2\%$, and $C_{30}$ by $+22.7\%$ and $+48.1\%$. Pre-event combined design-matrix normalization ($M_2$) nearly eliminated this synthetic inflation, reducing median change to $+2.9\%$ ($15\to 12$; $23/44$ increased) and $+6.9\%$ ($15\to 10$; $24/44$ increased). Epoch-only normalization ($M_1$) retained $+19.9\%$/$+28.2\%$ residual inflation, and Studentized differencing ($M_3$) retained $+29.7\%$/$+42.6\%$.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig8_stage11_variance_far.pdf}
+  \caption{Missing-epoch SBAS variance bias and pre-event network-variance normalization. Panel A shows median score inflation across 44 control dams when dropping connected SBAS networks from 15 to 12 and 10 epochs ($M_0, C_{30}, S_{\max}, M_3, M_1, M_2$). Panel B plots rolling operational false-alarm rates (episodes per 100 dam-years, lag-11) at in-sample thresholds detecting $k/7$ confirmed failures ($1/7$ Lake Kimble Dam through $4/7$), comparing unconfirmed (solid) and 2-window confirmed (dashed) control rules.}
+  \label{fig8:stage11}
+\end{figure}
+
+At the in-sample threshold capturing the strongest confirmed failure, Lake Kimble Dam (\texttt{S7\_0293}, $1/7$ detected; Figure~\ref{fig8:stage11}B), the unconfirmed false-alarm rate ($111.46$ control dam-years) fell from $35.89$~ep/100~dy ($40$ episodes, $M_0$) to $10.77$ ($12$ episodes, $M_2$, $-70\%$) and $3.59$ ($4$ episodes, $M_4$, $-90\%$). Adding 2-window confirmation (50~m spatial tolerance; $101.19$ control dam-years) lowered the control rate from $21.74$ ($22$ episodes, $M_0$) to $2.96$ ($3$ episodes, $M_2$, $-86\%$) and $0.99$ ($1$ episode, $M_4$, $-95\%$). Leave-one-epoch-out auditing confirmed spatial lock at $172.5$~m in $14/14$ drops for Lake Kimble Dam (and $12/13$ drops at $267.5$~m for Pilot Grove Site 62, \texttt{S7\_0253}).
+
+Two critical methodological caveats govern these false-alarm reductions. First, thresholds corresponding to $1/7$--$4/7$ detected failures were selected \emph{in-sample} on the 7 confirmed failures rather than frozen from an independent training split. Second, the 2-window persistence rule (e.g., $21.74 \to 0.99$~ep/100~dy on Lake Kimble Dam) was evaluated exclusively on continuous rolling control series because equivalent continuous multi-window pre-failure stacks were unavailable for the 7 failure cases; consequently, true-positive sensitivity under 2-window confirmation remains to be demonstrated prospectively. Additionally, three of the seven confirmed US geotechnical failures (\texttt{Baxley 501 Pond Dam}, \texttt{Crawford Pond Dam}, and \texttt{Lake Darpo Dam}) occurred on the same date (2018-09-16) in South Carolina during Hurricane Florence; because they share a common extreme meteorological forcing, observations are not strictly independent across dams. Primary-mechanism sensitivity analysis (Supplementary Table~S8) confirms steady upward drift as non-geotechnical primary codes and non-failure incidents are removed: full cohort ($34$ vs.\ $98$: $M_0=0.610$, $M_2=0.592$, $M_4=0.605$), excluding 3 disputed failures ($31$ vs.\ $98$: $0.620$, $0.601$, $0.604$), strictly geotechnical primary mechanisms ($24$ vs.\ $98$: $0.629$, $0.611$, $0.616$), confirmed failures ($7$ vs.\ $98$: $0.695$, $0.679$, $0.748$), and pure-primary geotechnical failures ($4$ vs.\ $98$: $M_0=0.839$, $M_2=0.816$, $M_4=0.844$, though small $n=4$ and South Carolina clustering preclude firm inference). Beyond the single strongest failure, operational false-alarm burden remained high: at $2/7$--$4/7$ failures, unconfirmed rates rose to $44.86$--$124.71$~ep/100~dy ($M_2$) and $26.92$--$99.59$~ep/100~dy ($M_4$). Subtle defects ($n=21$) remained near chance ($0.455$--$0.513$). Strict abstention ($\min\mathrm{epochs}\ge 13$, $M_5$) raised matched failure AUC to $0.933$--$0.956$ but discarded $4/7$ confirmed failures and $35.8\%$ of operational rolling windows. Complete $k/7$ and LOO tables appear in Supplementary Section~S4.
+
+\section{Multiphysics Screening and Mechanism Specificity}\label{sec:multiphysics}
+Figure~\ref{fig9:stage12} summarizes the temporally restricted (pre-event-only) 49-dam multiphysics ablation evaluated on the 44 matched US dams (0 future-date leaks). Optical and SAR wetness proxies added noise on small ($<300$~m) US embankments: across all US incidents ($n=44$, $\mathrm{lead}=1$~d), leave-one-group-out cross-validated (LOGO-CV) Sentinel-2 seepage indices scored $\mathrm{AUC}=0.464$ ($0.444$ at $7$~d) and Sentinel-1 RTC backscatter scored $0.540$ ($0.388$ at $30$~d), with single-feature Sentinel-2 NDMI contrast ($0.391$) and Sentinel-1 water $z$-score ($0.347$) below chance. At 10~m pixel spacing on 167.5--281.1~m crests, mixed water, vegetation, and slope pixels overwhelm subtle seepage signatures.
+
+On the geotechnical subset ($n=28$: 7 failures, 21 controls), InSAR ($M_2+M_4$) achieved $\mathrm{AUC}=0.796$ (95\% CI $0.531$--$0.980$; single-feature $M_0=0.823$, $M_4=0.810$, $M_2=0.789$). Because three of the seven confirmed US geotechnical failures (\texttt{Baxley 501 Pond Dam}, \texttt{Crawford Pond Dam}, and \texttt{Lake Darpo Dam}) occurred on the same date (2018-09-16) in South Carolina during Hurricane Florence, dam-level bootstrap confidence intervals treat correlated storm-triggered failures as independent and may therefore underestimate true sampling uncertainty. Combining all channels via LOGO-CV logistic regression yielded $0.810$ (95\% CI $0.551$--$0.993$) at 1~d and 7~d, indistinguishable from InSAR alone given $n=7$ positives. Importantly, no InSAR feature uses the final 30 days before the event: all InSAR features originate from a \emph{single pre-event SBAS cutoff ending 30 days before $t_{\mathrm{event}}$} joined by dam ID across nominal lead times, so InSAR (30-day lead) cannot be compared on an equal lead-time footing against $\mathrm{lead}=1$~d ERA5-Land precipitation. Moreover, ERA5-Land reanalysis is released with a $\sim$5-day publication latency, so real-time prospective screening would require operational numerical weather prediction or near-real-time precipitation products rather than ERA5-Land reanalysis. Figure~\ref{fig9:stage12}B therefore plots only the genuinely time-varying lead-dependent channels across $1, 7, 30$~d and displays pre-event InSAR $M_4$ ($\mathrm{AUC}=0.741$ on all 11 vs.\ 33 US dams) solely as a static horizontal benchmark.
+
+On hydrological overtopping ($n=4$ failures vs.\ $12$ controls), InSAR remained at chance ($\mathrm{AUC}=0.500$, 95\% CI $0.208$--$0.792$). Single-feature 7-day ERA5-Land rainfall $z$-score (and percentile) reached $\mathrm{AUC}=0.729$ at $\mathrm{lead}=1$~d, but with a wide 95\% bootstrap CI ($0.417$--$0.958$) crossing chance, while surface soil-moisture percentile reached $0.708$. By contrast, the combined LOGO-CV hydrological feature set scored only $\mathrm{AUC}=0.333$ (95\% CI $0.083$--$0.604$) on the same 16 dams, demonstrating acute small-sample and feature-selection fragility at $n=4$ overtopping events. Across all 44 US dams, the 7-day rainfall $z$-score declined sharply from $0.692$ at $\mathrm{lead}=1$~d to $0.391$ at $7$~d and $0.441$ at $30$~d (Figure~\ref{fig9:stage12}B). Across all three rain-driven global failures (Table~\ref{tab:large_dams} and Supplementary Table~S6), ERA5 30-day cumulative rainfall stood at the $98.0$--$99.7$th percentile.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig9_stage12_multiphysics_ablation.pdf}
+  \caption{Temporally restricted multiphysics 49-dam ablation evaluated on the 44 matched US dams. Panel A compares ROC-AUC with 95\% bootstrap CIs at $\mathrm{lead}=1$~d across all US incidents ($11$ vs.\ $33$), geotechnical failures ($7$ vs.\ $21$), and hydrological overtopping ($4$ vs.\ $12$). Panel B plots lead-time decay from $1$~d to $30$~d for genuinely time-varying channels only; pre-event InSAR $M_4$ (static cutoff, $\mathrm{AUC}=0.741$) is shown as a horizontal dashed reference benchmark because it was not re-evaluated separately at 1, 7, and 30~d.}
+  \label{fig9:stage12}
+\end{figure}
+
+Two additional out-of-sample tests corroborate strong fragility in multiphysics fusion and cross-domain transfer (Supplementary Sections~S5 and~S6). First, in a pre-registered, frozen 82-dam internal holdout split of the same 148-dam US cohort (21 geotechnical cases, 61 matched controls, zero overlap with the 50-dam development split, 0 future-date leaks; not a separate independent external cohort), the primary multiphysics fusion model dropped from pilot $\mathrm{AUC}=0.758$ to holdout $\mathrm{AUC}=0.553$ (95\% CI $0.413$--$0.688$), falling below standalone baseline InSAR $D_{\mathrm{local}}^{\mathrm{spatial}}$ ($\mathrm{AUC}=0.654$, 95\% CI $0.511$--$0.789$). Second, in an external validation across 33 tailings storage facilities (12 geotechnical failures, 2 overtopping failures, 19 controls; 131 evaluated windows), 2D InSAR deformation scores hovered near chance ($\mathrm{AUC}=0.518$ at 30~d and $0.544$ at 7~d), whereas raw 365-day coherence alone reached $\mathrm{AUC}=0.741$ (95\% CI $0.548$--$0.908$) because failed and control facilities differed systematically in surface conditions and operational decorrelation.
+
+\section{Forensic Audits of Historical Large-Dam Failures}\label{sec:large_dams}
+Table~\ref{tab:large_dams} reports verified forensic metrics computed over manually digitized $z=17$--$19$ breach and intact-embankment polygons. Across all four global water-retaining dam failures, removing the 96~m Goldstein filter via pixelwise PS-InSAR and evaluating 12~m 2D/LOS SBAS and 8~m 12-day CCD detected no confirmed precursory creep signal.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Verified ($z=17$--$19$ polygon) forensic metrics for four major global water-retaining dam failures. Positive SBAS/PS velocities (mm~yr$^{-1}$) denote uplift or motion toward the satellite; negative denote subsidence or motion away. CCD $z_{14\mathrm{d}}$ and $z_{30\mathrm{d}}$ compare pre-event coherence difference ($\mathrm{coh}_{\mathrm{fail}}-\mathrm{coh}_{\mathrm{intact}}$) against each dam's historical baseline. ERA5 30-day cumulative rainfall and percentile use the event-inclusive window ($t \le t_{\mathrm{event}}$, matching Panel~D of Figs.~\ref{fig:toddbrook}--\ref{fig:edenville} and Supplementary Figs.~S1--S2); Supplementary Table~S6 reports the strictly pre-event-only $\mathrm{lead}=1$~d ($t < t_{\mathrm{event}}$) window.}
+  \label{tab:large_dams}
+  \footnotesize
+  \setlength{\tabcolsep}{2.6pt}
+  \begin{tabular}{llcccccccc}
+    \toprule
+    Dam & Mode & \shortstack{$n_{\mathrm{body}}$ /\\$n_{\mathrm{fail}}$} & $\mathrm{coh}_{\mathrm{body}}$ & \shortstack{SBAS\\fail / intact} & $\Delta$SBAS & \shortstack{PS fail\\($n$ / med)} & \shortstack{PS intact\\($n$ / med)} & \shortstack{CCD\\$z_{14\mathrm{d}}$ / $z_{30\mathrm{d}}$} & \shortstack{ERA5 30d\\mm (pct)} \\
+    \midrule
+    \shortstack[l]{Edenville\\{\scriptsize(2020-05-19)}} & \shortstack[l]{ASC\\LOS} & 397/39 & 0.541 & $-6.33$/$-0.69$ & $-5.64$ & 14/$+4.68$ & 136/$+0.40$ & $+1.10$/$+0.91$ & 184.3 (98.1\%) \\
+    \addlinespace[2pt]
+    \shortstack[l]{Toddbrook\\{\scriptsize(2019-08-01)}} & \shortstack[l]{2D\\Up} & 53/20 & 0.539 & $-1.55$/$-10.69$ & $+9.14$ & 31/$-0.44$ & 12/$-0.66$ & $+1.89$/$+1.74$ & 192.9 (99.7\%) \\
+    \addlinespace[2pt]
+    \shortstack[l]{Swar Chaung\\{\scriptsize(2018-08-29)}} & \shortstack[l]{2D\\Up} & 1077/66 & 0.497 & $+6.42$/$-0.28$ & $+6.71$ & 0/--- & 0/--- & $-0.01$/$-0.02$ & 754.1 (98.0\%) \\
+    \addlinespace[2pt]
+    \shortstack[l]{Spencer\\{\scriptsize(2019-03-14)}} & \shortstack[l]{ASC\\LOS} & 159/93 & 0.474 & $+7.95$/$+1.21$ & $+6.75$ & --- & --- & --- & 90.9 (83.7\%) \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\paragraph{Toddbrook Reservoir (2019-08-01, UK; Figure~\ref{fig:toddbrook}).}
+The 1970 stepped concrete auxiliary spillway collapsed under extreme stormwater discharge (ERA5 30-day rain $192.9$~mm, $99.7$th percentile) \citep{balmforth2020toddbrook}; emergency drawdown prevented progression to a full embankment breach. In 2D SBAS, the spillway zone appears $+9.14$~mm~yr$^{-1}$ higher than the intact embankment ($-1.55$ vs.\ $-10.69$~mm~yr$^{-1}$). As a working hypothesis (unverified by in situ instrumentation), this contrast may reflect differential surface coherence or moisture bias between the vegetated earth slope and the rigid concrete chute rather than spillway heave. Full-resolution PS-InSAR restricted to coherent scatterers eliminates this contrast ($-0.44$~mm~yr$^{-1}$, range $-1.20$ to $+0.40$~mm~yr$^{-1}$, across 31 concrete scatterers directly on the collapsed chute vs.\ $-0.66$~mm~yr$^{-1}$ intact), and 12-day CCD (145 pairs ending 7 days before failure) shows no coherence drop ($z_{\mathrm{drop,14d}}=+1.89$). Notably, if vegetated-slope SBAS bias can reach $\sim 9$~mm~yr$^{-1}$ at Toddbrook, similar artifacts may confound SBAS estimates on other vegetated embankments.
+
+\paragraph{Edenville Dam (2020-05-19, USA; Figure~\ref{fig:edenville}).}
+Rapidly rising pool levels triggered static liquefaction of the loose east embankment \citep{ferc2022edenville} (ERA5 30-day rain $184.3$~mm, $98.1$th percentile). Inside the verified SE breach polygon ($n_{\mathrm{fail}}=39$), 12~m ASC LOS SBAS shows a localized trough ($-6.33$ vs.\ $-0.69$~mm~yr$^{-1}$ intact, $\Delta=-5.64$~mm~yr$^{-1}$). We classify this signal as ambiguous/unconfirmed because full-resolution PS-InSAR inside the same polygon ($n=14$) yields the opposite sign (median $+4.68$~mm~yr$^{-1}$, range $-4.56$ to $+7.16$~mm~yr$^{-1}$ vs.\ $+0.40$~mm~yr$^{-1}$ intact), and 12-day CCD (74 pairs ending 4 days prior) exhibits no coherence loss ($z_{\mathrm{drop,14d}}=+1.10$). This accords with an independent Sentinel-1 assessment by \citet{thomas2024edenville}, which likewise found no clear pre-breach displacement signal at Edenville.
+
+\paragraph{Swar Chaung / Swa Dam (2018-08-29, Myanmar; Supplementary Figure~S1).}
+Monsoon rainfall ($754.1$~mm in 30 days, $98.0$th percentile) drove collapse of the concrete duck-bill spillway \citep{kyaw2023swadam}. Across the verified $z=17$ geometry ($n_{\mathrm{body}}=1077$, $n_{\mathrm{fail}}=66$), 2D SBAS shows no precursory subsidence ($+6.42$ vs.\ $-0.28$~mm~yr$^{-1}$ intact, $\Delta=+6.71$~mm~yr$^{-1}$), and CCD is flat ($z_{\mathrm{drop,14d}}=-0.01$). Tropical vegetation and monsoon moisture yield zero usable C-band PS scatterers ($n=0$) inside the spillway zone, rendering PS-InSAR uninformative for this failure.
+
+\paragraph{Spencer Dam (2019-03-14, USA; Supplementary Figure~S2).}
+An ice-jam and overtopping flood carved two earthen dike breaches while leaving the concrete spillway standing \citep{asdso2020spencer}. Evaluation here is limited to ascending LOS SBAS (no descending 2D decomposition, PS-InSAR, or 12-day CCD was computed). Across both verified breach polygons ($n_{\mathrm{fail}}=93$ vs.\ $n_{\mathrm{intact}}=60$), ASC LOS SBAS shows no pre-breach subsidence ($+7.95$ vs.\ $+1.21$~mm~yr$^{-1}$ intact, $\Delta=+6.75$~mm~yr$^{-1}$).
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.96\textwidth]{figures/fig_toddbrook_2019_journal.png}
+  \caption{Pixel-verified ($z=19$) forensic audit of the 2019 Toddbrook Reservoir auxiliary spillway collapse. Thirty-one coherent C-band PS scatterers directly on the concrete chute show near-zero pre-event velocity ($-0.44$~mm~yr$^{-1}$), removing the apparent $+9.14$~mm~yr$^{-1}$ 2D SBAS coherence-bias contrast against the vegetated intact slope, with no 12-day CCD coherence drop despite extreme 30-day rainfall ($192.9$~mm, $99.7$th percentile).}
+  \label{fig:toddbrook}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.96\textwidth]{figures/fig_edenville_2020_journal.png}
+  \caption{Pixel-verified ($z=18$) forensic audit of the 2020 Edenville Dam SE east-embankment static-liquefaction breach. Although 12~m SBAS ASC LOS exhibits a localized trough ($-6.33$ vs.\ $-0.69$~mm~yr$^{-1}$, $\Delta=-5.64$~mm~yr$^{-1}$), full-resolution PS-InSAR ($n=14$) inside the same breach polygon yields the opposite sign ($+4.68$~mm~yr$^{-1}$) and 12-day CCD shows no coherence loss ($z_{\mathrm{drop,14d}}=+1.10$), leaving the InSAR signal ambiguous/unconfirmed.}
+  \label{fig:edenville}
+\end{figure}
+
+\section{Discussion and Operational Limitations}\label{sec:discussion}
+Evaluation design and SBAS network variance dominate apparent screening performance. Retrospective single-dam rankings and unmatched pilots inflate discrimination because longer crests elevate extreme-value contrast maxima even under noise; length matching removed the pilot $C_{30}-V_{30}$ gap ($\SsixCVDelta \to \SsevenCVFullDelta$). Similarly, rolling false-alarm audits show that missing acquisitions amplify short-window SBAS noise ($+83.3\%$ at $15\to 10$ epochs; $90.9\%$ of alarms at 20 ep/100~dy occur at $\le 12$ epochs). Pre-event design-matrix normalization ($M_2$) removes most of this statistical artifact ($+83.3\% \to +6.9\%$), and adding the Gaussian extreme-value factor ($M_4$) further reduces control alarm rates at in-sample thresholds on Lake Kimble Dam ($35.89\to 3.59$ unconfirmed; $21.74\to 0.99$ with 2-window confirmation on controls). Yet prospective sensitivity under 2-window confirmation remains untested without continuous pre-failure stacks, and short 15-epoch linear slopes cannot reliably separate subtle defects ($n=21$) from seasonal and hydrostatic background noise. Moreover, three of the seven confirmed US geotechnical failures (\texttt{Baxley 501 Pond Dam}, \texttt{Crawford Pond Dam}, and \texttt{Lake Darpo Dam}) occurred on the same date (2018-09-16) in South Carolina during Hurricane Florence; this event-level clustering violates strict cross-dam independence, meaning standard dam-level bootstrap CIs may understate uncertainty for the $n=7$ subset ($\mathrm{AUC}=0.796$).
+
+Physical observability and failure timescale impose a second, independent ceiling on free C-band InSAR. In contrast to retrospective kinematic reconstructions of slow or localized distress such as \citet{xie2022sardoba}, rapid hydraulic, spillway, and ice-jam failures unfold over hours to days without weeks of dry-crest creep. Toddbrook---an auxiliary spillway collapse arrested by emergency drawdown before full embankment breach---demonstrates this directly: even with 31 coherent concrete PS scatterers right on the collapsed chute, velocities were flat ($-0.44$~mm~yr$^{-1}$), while the apparent $+9.14$~mm~yr$^{-1}$ 2D SBAS differential suggests a working hypothesis of vegetated-slope coherence/moisture bias (unverified by in situ instrumentation) that cautions against unverified SBAS estimates on vegetated embankments. Edenville confirms the need for independent PS-InSAR and CCD verification whenever a localized SBAS trough appears, consistent with \citet{thomas2024edenville}, and Swar Chaung highlights tropical C-band decorrelation where zero usable PS scatterers survive.
+
+Multiphysics fusion and cross-domain transfer likewise exhibit strong small-sample fragility. On small ($<300$~m) vegetated US embankments, 10~m optical wetness indices and SAR backscatter proxies added noise rather than signal. On the 49-dam ablation, single-feature 7-day rainfall achieved $\mathrm{AUC}=0.729$ on hydrological overtopping, yet its 95\% CI ($0.417$--$0.958$) spanned chance at $n=4$ failures and the combined hydrological model dropped to $\mathrm{AUC}=0.333$ ($0.083$--$0.604$). Out-of-sample replication confirmed this caution: the frozen 82-dam internal holdout split (drawn from the same 148-dam US cohort, not an independent external dataset) collapsed from pilot $\mathrm{AUC}=0.758$ to $0.553$ (below baseline InSAR $0.654$), and 33 tailings facilities yielded near-chance deformation AUCs ($0.518$ at 30~d, $0.544$ at 7~d) alongside strong raw-coherence confounding ($0.741$). Accordingly, separating portfolio screening into a \textbf{Two-Tier Screening Architecture}---(1) variance-normalized multi-year InSAR ($M_2$/$M_4$) targeting chronic geotechnical creep on coherent embankments and (2) an independent short-lead ($\mathrm{lead}=1$~d) hydrometeorological loading gate (noting that ERA5-Land reanalysis carries a $\sim$5-day publication latency, so real-time operation would require numerical weather prediction or near-real-time precipitation products)---should be treated strictly as a \emph{proposed hypothesis for prospective testing}, not as a validated operational recommendation.
+
+\section{Conclusions}\label{sec:conclusions}
+Across a blinded, length-matched 148-dam (209.9 dam-year) continental US benchmark, Central Asian and tailings-dam transfer tests, and pixel-verified ($z=17$--$19$) audits of four major global water-retaining dam failures, free Sentinel-1 InSAR exhibited narrow operational limits. Matching eliminated spurious pilot advantages ($\Delta=\SsevenCVFullDelta$), leaving modest discrimination on geotechnical incidents ($\mathrm{AUC}=\SsevenDlsAUC$ vs.\ $\SsevenHydroDlsAUC$ on overtopping---a suggestive contrast between geotechnical and overtopping incidents, although the overtopping stratum ($n=4$) is too small for firm inference). At the frozen pilot threshold ($20.6$~mm~yr$^{-1}$), $C_{30}$ flagged $8/34$ ($23.5\%$) geotechnical cases and $23/98$ ($23.5\%$) controls, and at $\mathrm{FAR}\approx 20$~ep/100~dy unconfirmed hit rates were $0/34$ ($0/7$ failures) for raw $M_0$ and $2/34$ ($1/7$ failures) for $M_2$/$M_4$. Pre-event pair-graph variance normalization ($M_2$) suppressed missing-epoch SBAS inflation ($+83.3\% \to +6.9\%$ at $15\to 10$ epochs), while extreme-value scaling ($M_4$) and 2-window confirmation lowered control false-alarm rates at in-sample thresholds on Lake Kimble Dam; however, prospective sensitivity under persistence rules, subtle defect detection, and hydrological overtopping prediction ($n=4$, wide CIs) remain unresolved. Across Toddbrook (near-breach spillway collapse), Edenville, Swar Chaung, and Spencer, available 2D or ascending SBAS (together with full-resolution PS-InSAR and 12-day CCD where available: Toddbrook, Edenville, and Swar Chaung, noting zero usable PS scatterers at Swar Chaung and ascending SBAS only at Spencer) detected no confirmed precursors. Prospective, multi-year testing of decoupled geotechnical InSAR and short-lead hydrometeorological gates is required before deploying satellite dam screening operationally.
+
+\section*{CRediT Authorship Contribution Statement}
+\textbf{Dias Konyspayev:} Conceptualization, Methodology, Software, Validation, Formal analysis, Investigation, Data curation, Visualization, Writing -- original draft, Writing -- review \& editing.
+
+\section*{Funding}
+This research did not receive any specific grant from funding agencies in the public, commercial, or not-for-profit sectors.
+
+\section*{Declaration of Competing Interest}
+The author declares no known competing financial interests or personal relationships that could have appeared to influence the work reported in this paper.
+
+\section*{Data and Code Availability}
+\begin{sloppypar}
+All analysis scripts, LaTeX sources, figure-generation code, and archived summary tables are available at \url{https://github.com/knspvd98/crestguard} under the MIT license. The core network-variance, multiphysics, and PS/CCD scripts (\texttt{run\_stage11\_step1\_variance.py}, \texttt{run\_stage11\_step1\_epoch\_drop.py}, \texttt{run\_stage11\_forensic\_figure.py}, \texttt{build\_pilot\_cohort.py}, \texttt{fetch\_hydro.py}, \texttt{fetch\_eo\_channels.py}, \texttt{evaluate\_pilot.py}, \texttt{analyze\_ps\_ccd.py}, and \texttt{launch\_ps\_ccd\_kaggle.py}) are included under \texttt{scripts/} and use relative paths configurable via \texttt{CRESTGUARD\_WORK\_ROOT}. Repository summaries are stored under \texttt{results/} (\texttt{stage0\_4\_sardoba/}, \texttt{stage5\_transfer/}, \texttt{stage6\_us\_pilot/}, \texttt{stage7\_us\_external/}, \texttt{followup/stage9/}, \texttt{followup/stage10/}, \texttt{stage11\_sbas\_variance/}, \texttt{stage12\_multiphysics\_pilot/}, \texttt{stage13\_ps\_ccd\_water\_dams/}, and \texttt{large\_dams\_verified/}), mapped to manuscript sections in Supplementary Table~S0. All satellite and meteorological inputs are publicly available from Copernicus/ASF Sentinel-1, Sentinel-2, Landsat C2 L2, Open-Meteo ERA5-Land/GloFAS, JRC Global Surface Water, USGS 3DEP, USACE NID, and ASDSO.
+\end{sloppypar}
+
+\begin{sloppypar}
+\bibliographystyle{plainnat}
+\bibliography{refs}
+\end{sloppypar}
+
+\end{document}

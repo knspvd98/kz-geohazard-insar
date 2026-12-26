@@ -1,0 +1,181 @@
+{
+  "edenville_2020": {
+    "event_date": "2020-05-19",
+    "note": "High-resolution (z=17/18) digitization: full 2.0 km Tobacco + Middle + Tittabawassee embankments (crest-to-toe width) and washed-out SE east-embankment static-liquefaction breach verified on Wayback 2021-06-09 (z=18).",
+    "sbas": {
+      "has_2d": false,
+      "vel_label": "ASC LOS velocity [mm/yr]",
+      "n_body_px": 397,
+      "n_fail_px": 39,
+      "n_intact_px": 354,
+      "body_coh_med": 0.5409,
+      "fail_coh_med": 0.5848,
+      "fail_vel_med": -6.33,
+      "fail_vel_p10": -10.53,
+      "fail_vel_p90": 1.17,
+      "intact_vel_med": -0.69,
+      "intact_vel_p10": -6.69,
+      "intact_vel_p90": 5.42,
+      "delta_fail_minus_intact": -5.64
+    },
+    "ps_insar": {
+      "orbit": "ASC",
+      "n_ps_body": 150,
+      "n_ps_fail": 14,
+      "n_ps_intact": 136,
+      "fail_vel_med": 4.68,
+      "fail_vel_min": -4.56,
+      "fail_vel_max": 7.16,
+      "intact_vel_med": 0.4,
+      "delta_fail_minus_intact": 4.28
+    },
+    "ccd_12d": {
+      "orbit": "ASC",
+      "n_pairs": 74,
+      "last_date": "2020-05-15",
+      "base_delta_mean": 0.0315,
+      "base_delta_std": 0.0537,
+      "z_drop_14d": 1.1,
+      "z_drop_30d": 0.91,
+      "z_drop_60d": 0.6,
+      "fail_coh_med": 0.718,
+      "intact_coh_med": 0.691
+    },
+    "rain": {
+      "r30_ev_mm": 184.3,
+      "r30_pct": 98.1,
+      "r7_ev_mm": 114.6
+    },
+    "figure": "paper/figures/fig_edenville_2020_journal.png"
+  },
+  "toddbrook_2019": {
+    "event_date": "2019-08-01",
+    "note": "Shadow-free (z=19) digitization (Wayback 2019-07-17 & 2020-04-29): dry embankment stopping at south reservoir abutment and full concrete auxiliary spillway chute down to tumble bay.",
+    "sbas": {
+      "has_2d": true,
+      "vel_label": "Vertical velocity (Up) [mm/yr]",
+      "n_body_px": 53,
+      "n_fail_px": 20,
+      "n_intact_px": 25,
+      "body_coh_med": 0.5392,
+      "fail_coh_med": 0.6629,
+      "fail_vel_med": -1.55,
+      "fail_vel_p10": -6.46,
+      "fail_vel_p90": 1.88,
+      "intact_vel_med": -10.69,
+      "intact_vel_p10": -14.52,
+      "intact_vel_p90": -4.46,
+      "delta_fail_minus_intact": 9.14,
+      "fail_ew_med": 1.64,
+      "intact_ew_med": 0.59
+    },
+    "ps_insar": {
+      "orbit": "ASC",
+      "n_ps_body": 53,
+      "n_ps_fail": 31,
+      "n_ps_intact": 12,
+      "fail_vel_med": -0.44,
+      "fail_vel_min": -1.2,
+      "fail_vel_max": 0.4,
+      "intact_vel_med": -0.66,
+      "delta_fail_minus_intact": 0.22
+    },
+    "ccd_12d": {
+      "orbit": "ASC",
+      "n_pairs": 145,
+      "last_date": "2019-07-25",
+      "base_delta_mean": 0.106,
+      "base_delta_std": 0.1034,
+      "z_drop_14d": 1.89,
+      "z_drop_30d": 1.74,
+      "z_drop_60d": 0.38,
+      "fail_coh_med": 0.781,
+      "intact_coh_med": 0.653
+    },
+    "rain": {
+      "r30_ev_mm": 192.9,
+      "r30_pct": 99.7,
+      "r7_ev_mm": 118.3
+    },
+    "figure": "paper/figures/fig_toddbrook_2019_journal.png"
+  },
+  "swar_chaung_2018": {
+    "event_date": "2018-08-29",
+    "note": "Native z=17 digitization (Wayback 2018-08-15, 1.12 m/px): dry embankment from NW to SE abutment and duck-bill spillway collapse verified on post-event Google satellite imagery (z=18).",
+    "sbas": {
+      "has_2d": true,
+      "vel_label": "Vertical velocity (Up) [mm/yr]",
+      "n_body_px": 1077,
+      "n_fail_px": 66,
+      "n_intact_px": 1002,
+      "body_coh_med": 0.4972,
+      "fail_coh_med": 0.4957,
+      "fail_vel_med": 6.42,
+      "fail_vel_p10": 2.2,
+      "fail_vel_p90": 12.31,
+      "intact_vel_med": -0.28,
+      "intact_vel_p10": -8.81,
+      "intact_vel_p90": 9.97,
+      "delta_fail_minus_intact": 6.71,
+      "fail_ew_med": -0.49,
+      "intact_ew_med": -2.27
+    },
+    "ps_insar": {
+      "orbit": "ASC",
+      "n_ps_body": 0,
+      "n_ps_fail": 0,
+      "n_ps_intact": 0,
+      "fail_vel_med": null,
+      "fail_vel_min": null,
+      "fail_vel_max": null,
+      "intact_vel_med": null,
+      "delta_fail_minus_intact": null
+    },
+    "ccd_12d": {
+      "orbit": "ASC",
+      "n_pairs": 57,
+      "last_date": "2018-08-19",
+      "base_delta_mean": 0.0078,
+      "base_delta_std": 0.0513,
+      "z_drop_14d": -0.01,
+      "z_drop_30d": -0.02,
+      "z_drop_60d": 0.48,
+      "fail_coh_med": 0.657,
+      "intact_coh_med": 0.62
+    },
+    "rain": {
+      "r30_ev_mm": 754.1,
+      "r30_pct": 98.0,
+      "r7_ev_mm": 174.2
+    },
+    "figure": "paper/figures/fig_swar_chaung_2018_journal.png"
+  },
+  "spencer_2019": {
+    "event_date": "2019-03-14",
+    "note": "High-resolution (z=17) digitization: dry earthen dike and surviving concrete spillway, with both earthen dike breaches (North Breach ~170 m south of spillway and South Main Breach ~470 m at the Niobrara River channel) verified on post-event Google satellite imagery (z=17) and the ASDSO 2020 report.",
+    "sbas": {
+      "has_2d": false,
+      "vel_label": "ASC LOS velocity [mm/yr]",
+      "n_body_px": 159,
+      "n_fail_px": 93,
+      "n_intact_px": 60,
+      "body_coh_med": 0.4743,
+      "fail_coh_med": 0.4765,
+      "fail_vel_med": 7.95,
+      "fail_vel_p10": 0.24,
+      "fail_vel_p90": 14.45,
+      "intact_vel_med": 1.21,
+      "intact_vel_p10": -7.82,
+      "intact_vel_p90": 9.47,
+      "delta_fail_minus_intact": 6.75
+    },
+    "ps_insar": {},
+    "ccd_12d": {},
+    "rain": {
+      "r30_ev_mm": 90.9,
+      "r30_pct": 83.7,
+      "r7_ev_mm": 56.1
+    },
+    "figure": "paper/figures/fig_spencer_2019_journal.png"
+  }
+}

@@ -1,0 +1,2 @@
+stratum,comparison,n_usable,n_missing_pos,n_missing_neg,abstained_rate,delta_auc_min,delta_auc_max
+primary_geotech,c30_fixed_M - v30_fixed_M,85,14,34,0.3609,-0.6123,0.6153

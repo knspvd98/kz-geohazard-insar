@@ -1,0 +1,6 @@
+subset,description,n_cases,n_controls,M0_auc,M0_ci_lo,M0_ci_hi,M2_auc,M2_ci_lo,M2_ci_hi,M4_auc,M4_ci_lo,M4_ci_hi
+all_geotech,All geotechnical (34 vs 98),34,98,0.61,0.502,0.713,0.592,0.483,0.697,0.605,0.496,0.711
+excl_3_disputed_failures,Excluding 3 disputed failures (31 vs 98),31,98,0.62,0.514,0.722,0.601,0.49,0.707,0.604,0.495,0.708
+strict_primary_geotech,Strictly geotechnical primary mechanism (24 vs 98),24,98,0.629,0.52,0.735,0.611,0.495,0.725,0.616,0.505,0.725
+confirmed_failures,Confirmed failures (7 vs 98),7,98,0.695,0.442,0.897,0.679,0.439,0.875,0.748,0.5,0.932
+pure_primary_geotech_failures,Pure-primary geotechnical failures (4 vs 98),4,98,0.839,0.681,0.972,0.816,0.645,0.98,0.844,0.684,0.995

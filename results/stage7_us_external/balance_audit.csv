@@ -1,0 +1,5 @@
+variable,geotech_median,control_median,ks_p,mwu_p
+crest_length_m,238.55,234.25,0.6927,0.7787
+open_crest_fraction,1.0,1.0,0.8141,0.2078
+epochs_30,14.0,14.0,0.9746,0.3404
+epochs_365,14.5,14.0,0.381,0.1118

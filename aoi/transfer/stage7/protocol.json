@@ -1,0 +1,39 @@
+{
+  "stage": 7,
+  "primary_endpoint": "c30_fixed_M",
+  "primary_stratum": "geotech",
+  "secondary_strata": [
+    "hydro_overtop",
+    "all_combined",
+    "tier1_only"
+  ],
+  "secondary_endpoint": "d_local_spatial",
+  "baseline_endpoint": "v30_fixed_M",
+  "M_rule": "6 non-overlapping 25 m centers evenly spaced along supported dry crest",
+  "frozen_stage6_thresholds": {
+    "source_csv": "outputs/dam_stage6_validation/site_scores.csv",
+    "source_col": "c30_S",
+    "n_stage6_controls": 24,
+    "T_high_spec": 20.6049,
+    "T_balanced": 19.3929,
+    "T_legacy_20": 20.0
+  },
+  "n_boot": 10000,
+  "seed": 42,
+  "far_episode_gap_days": 90,
+  "balance_pre_sar": {
+    "n_geotech_cases": 34,
+    "n_hydro_cases": 4,
+    "n_controls_matched": 111,
+    "n_far_eligible": 110,
+    "median_L_geotech_m": 238.6,
+    "median_L_ctrl_m": 233.5,
+    "rel_median_L_diff": 0.0212,
+    "ks_length_stat": 0.1352,
+    "ks_length_p": 0.6816
+  },
+  "plan_sha256": "101b34c5690bcc408b72fe3594c5badcf5b4ab5175ffe132f5a301d56fbe9e1b",
+  "sbas_script_sha256": "c67a2ccf94fccbd4d8ccdbca30bf5e062cd35220ce4a396708527508a3eee8e0",
+  "preflight_note": "189/189 candidates passed build_zarr_stack Transform done with 0 does-not-overlap errors; crop margin >= 1500m, ref circle margin >= 1000m. Per-pixel finite fractions were not read due to empty root Zarr group and are stored as null.",
+  "catalog_refresh_note": "Refreshed locked-bid ASF file lists for 92 reassigned matched controls; remaining catalog_gap=1/149."
+}

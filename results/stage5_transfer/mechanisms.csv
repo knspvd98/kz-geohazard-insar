@@ -1,0 +1,67 @@
+site,target,actual_center_m,period,model,rmse,n,forcing
+sardoba,G2,5100,all,persistence,2.6785611764222943,40,time only
+sardoba,G2,5100,all,log,2.989384463273862,40,time only
+sardoba,G2,5100,all,season_5,2.914726345043277,40,holdout simulation
+sardoba,G2,5100,all,fixed_elastic,2.9893844632738196,40,holdout simulation
+sardoba,G2,5100,all,observed_5,2.6420269113084682,40,observed forcing scenario
+sardoba,G2,5100,all,observed_3,2.6212352338970057,40,observed forcing scenario
+sardoba,G2,5100,all,observed_5_rain,2.6022755252790537,40,observed forcing scenario
+sardoba,G2,5100,2020,persistence,3.4685908857210914,9,time only
+sardoba,G2,5100,2020,log,3.5593085588256295,9,time only
+sardoba,G2,5100,2020,season_5,3.4695361898130685,9,holdout simulation
+sardoba,G2,5100,2020,fixed_elastic,3.559308558825555,9,holdout simulation
+sardoba,G2,5100,2020,observed_5,3.1345952209505334,9,observed forcing scenario
+sardoba,G2,5100,2020,observed_3,3.1151315621841156,9,observed forcing scenario
+sardoba,G2,5100,2020,observed_5_rain,3.1014310923809756,9,observed forcing scenario
+sardoba,C7600,7650,all,persistence,4.090981952503903,40,time only
+sardoba,C7600,7650,all,log,2.7232591550316085,40,time only
+sardoba,C7600,7650,all,season_5,2.7232591550316085,40,holdout simulation
+sardoba,C7600,7650,all,fixed_elastic,2.7232591550315997,40,holdout simulation
+sardoba,C7600,7650,all,observed_5,2.7232591550316085,40,observed forcing scenario
+sardoba,C7600,7650,all,observed_3,2.7232591550316085,40,observed forcing scenario
+sardoba,C7600,7650,all,observed_5_rain,2.835631980921967,40,observed forcing scenario
+sardoba,C7600,7650,2020,persistence,5.334912563624663,9,time only
+sardoba,C7600,7650,2020,log,4.539244108230512,9,time only
+sardoba,C7600,7650,2020,season_5,4.539244108230512,9,holdout simulation
+sardoba,C7600,7650,2020,fixed_elastic,4.5392441082304975,9,holdout simulation
+sardoba,C7600,7650,2020,observed_5,4.539244108230512,9,observed forcing scenario
+sardoba,C7600,7650,2020,observed_3,4.539244108230512,9,observed forcing scenario
+sardoba,C7600,7650,2020,observed_5_rain,4.699688187049675,9,observed forcing scenario
+sardoba,C8650,8700,all,persistence,4.7329465820073136,40,time only
+sardoba,C8650,8700,all,log,1.2214654168165024,40,time only
+sardoba,C8650,8700,all,season_5,1.5634625731473653,40,holdout simulation
+sardoba,C8650,8700,all,fixed_elastic,1.2214654168165067,40,holdout simulation
+sardoba,C8650,8700,all,observed_5,1.7191697525545955,40,observed forcing scenario
+sardoba,C8650,8700,all,observed_3,1.693791594079923,40,observed forcing scenario
+sardoba,C8650,8700,all,observed_5_rain,2.236218056784844,40,observed forcing scenario
+sardoba,C8650,8700,2020,persistence,6.25957418405475,9,time only
+sardoba,C8650,8700,2020,log,0.7909506876042953,9,time only
+sardoba,C8650,8700,2020,season_5,1.1486546452788944,9,holdout simulation
+sardoba,C8650,8700,2020,fixed_elastic,0.7909506876043001,9,holdout simulation
+sardoba,C8650,8700,2020,observed_5,1.2133921230074292,9,observed forcing scenario
+sardoba,C8650,8700,2020,observed_3,1.1646687019645872,9,observed forcing scenario
+sardoba,C8650,8700,2020,observed_5_rain,1.7287851263303675,9,observed forcing scenario
+sardoba,G2,5100,all,zero,2.6785611764222943,40,known before 2018-12-31
+sardoba,G2,5100,2020,zero,3.4685908857210914,9,known before 2018-12-31
+sardoba,C7600,7650,all,zero,4.090981952503903,40,known before 2018-12-31
+sardoba,C7600,7650,2020,zero,5.334912563624663,9,known before 2018-12-31
+sardoba,C8650,8700,all,zero,4.7329465820073136,40,known before 2018-12-31
+sardoba,C8650,8700,2020,zero,6.25957418405475,9,known before 2018-12-31
+sardoba,G2,5100,all,log,2.989384463273864,40,known before 2018-12-31
+sardoba,G2,5100,2020,log,3.559308558825633,9,known before 2018-12-31
+sardoba,C7600,7650,all,log,2.723259155031581,40,known before 2018-12-31
+sardoba,C7600,7650,2020,log,4.539244108230468,9,known before 2018-12-31
+sardoba,C8650,8700,all,log,1.2214654168165022,40,known before 2018-12-31
+sardoba,C8650,8700,2020,log,0.7909506876042953,9,known before 2018-12-31
+sardoba,G2,5100,all,log_season,1.8430669624108211,40,known before 2018-12-31
+sardoba,G2,5100,2020,log_season,3.0360277627747796,9,known before 2018-12-31
+sardoba,C7600,7650,all,log_season,3.235142950774538,40,known before 2018-12-31
+sardoba,C7600,7650,2020,log_season,5.187385843187081,9,known before 2018-12-31
+sardoba,C8650,8700,all,log_season,1.707844842391965,40,known before 2018-12-31
+sardoba,C8650,8700,2020,log_season,2.840872785596492,9,known before 2018-12-31
+sardoba,G2,5100,all,lag30_known_pool,3.036158467779959,40,known before 2018-12-31
+sardoba,G2,5100,2020,lag30_known_pool,3.6419076766241436,9,known before 2018-12-31
+sardoba,C7600,7650,all,lag30_known_pool,2.3836011807595527,40,known before 2018-12-31
+sardoba,C7600,7650,2020,lag30_known_pool,3.9946380379096973,9,known before 2018-12-31
+sardoba,C8650,8700,all,lag30_known_pool,1.01762208160582,40,known before 2018-12-31
+sardoba,C8650,8700,2020,lag30_known_pool,0.6004020738799052,9,known before 2018-12-31

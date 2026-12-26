@@ -1,0 +1,34 @@
+{
+  "sardoba_breach_2020": {
+    "length_km": 3.12,
+    "min_vel_mmyr": -28.51,
+    "peak_to_peak_mmyr": 16.63,
+    "max_grad_mm_yr_100m": 5.09,
+    "p95_grad_mm_yr_100m": 2.64,
+    "max_angular_distortion_beta": 7.35e-05
+  },
+  "shardara_dam": {
+    "length_km": 4.63,
+    "min_vel_mmyr": -2.76,
+    "peak_to_peak_mmyr": 5.83,
+    "max_grad_mm_yr_100m": 2.08,
+    "p95_grad_mm_yr_100m": 1.45,
+    "max_angular_distortion_beta": 3.46e-05
+  },
+  "aktogay_mine": {
+    "length_km": 10.26,
+    "min_vel_mmyr": -29.81,
+    "peak_to_peak_mmyr": 30.28,
+    "max_grad_mm_yr_100m": 6.66,
+    "p95_grad_mm_yr_100m": 4.16,
+    "max_angular_distortion_beta": 8.44e-05
+  },
+  "kostanay_ssgpo_karatomar": {
+    "length_km": 6.98,
+    "min_vel_mmyr": -8.63,
+    "peak_to_peak_mmyr": 12.73,
+    "max_grad_mm_yr_100m": 3.69,
+    "p95_grad_mm_yr_100m": 1.84,
+    "max_angular_distortion_beta": 6e-05
+  }
+}

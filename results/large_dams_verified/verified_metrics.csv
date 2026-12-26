@@ -1,0 +1,5 @@
+site,event_date,mode_2d,n_body_px,n_fail_px,body_coh_med,sbas_fail_med_mmyr,sbas_intact_med_mmyr,sbas_delta_mmyr,ps_fail_n,ps_fail_med,ps_intact_n,ps_intact_med,ccd_z_drop_14d,ccd_z_drop_30d,rain_30d_ev_mm,rain_30d_pct
+edenville_2020,2020-05-19,False,397,39,0.5409,-6.33,-0.69,-5.64,14.0,4.68,136.0,0.4,1.1,0.91,184.3,98.1
+toddbrook_2019,2019-08-01,True,53,20,0.5392,-1.55,-10.69,9.14,31.0,-0.44,12.0,-0.66,1.89,1.74,192.9,99.7
+swar_chaung_2018,2018-08-29,True,1077,66,0.4972,6.42,-0.28,6.71,0.0,,0.0,,-0.01,-0.02,754.1,98.0
+spencer_2019,2019-03-14,False,159,93,0.4743,7.95,1.21,6.75,,,,,,,90.9,83.7

@@ -1,0 +1,123 @@
+{
+  "description": "Sentinel-1 IW burst catalog for full-resolution PS/DS InSAR across Sardoba, Shardara, Aktogay, and Kostanay.",
+  "sites": {
+    "sardoba_breach_2020": {
+      "title": "Sardoba Reservoir (2020-05-01 breach)",
+      "epsg": 32642,
+      "bbox_wgs84": [68.37, 40.25, 68.55, 40.41],
+      "zoom_bbox_wgs84": [68.405, 40.320, 68.445, 40.365],
+      "breach_lonlat": [68.4210, 40.3365],
+      "ref_lonlat": [68.41625, 40.30225],
+      "ref_radius_m": 600,
+      "aoi_geojson": "aoi/sardoba_2020.geojson",
+      "orbits": {
+        "DESC": {
+          "flight_direction": "DESCENDING",
+          "path": 151,
+          "bursts": ["151_323024_IW2", "151_323025_IW2"],
+          "default_start": "2015-05-01",
+          "default_end": "2020-12-31",
+          "pilot_start": "2019-01-01",
+          "pilot_end": "2020-05-01",
+          "max_dv_mmyr": 100.0
+        },
+        "ASC": {
+          "flight_direction": "ASCENDING",
+          "path": 71,
+          "bursts": ["071_150591_IW2", "071_150592_IW2"],
+          "default_start": "2015-05-01",
+          "default_end": "2020-12-31",
+          "pilot_start": "2019-01-01",
+          "pilot_end": "2020-05-01",
+          "max_dv_mmyr": 100.0
+        }
+      }
+    },
+    "shardara_dam": {
+      "title": "Shardara Dam (Syr Darya)",
+      "epsg": 32642,
+      "bbox_wgs84": [67.85, 41.18, 68.05, 41.32],
+      "zoom_bbox_wgs84": [67.905, 41.225, 67.995, 41.275],
+      "breach_lonlat": null,
+      "ref_lonlat": [67.99000, 41.26700],
+      "ref_radius_m": 700,
+      "aoi_geojson": "aoi/shardara_2026.geojson",
+      "orbits": {
+        "DESC": {
+          "flight_direction": "DESCENDING",
+          "path": 151,
+          "bursts": ["151_323019_IW3"],
+          "default_start": "2021-01-01",
+          "default_end": "2026-12-31",
+          "pilot_start": "2025-01-01",
+          "pilot_end": "2026-12-31",
+          "max_dv_mmyr": 60.0
+        },
+        "ASC": {
+          "flight_direction": "ASCENDING",
+          "path": 71,
+          "bursts": ["071_150597_IW2"],
+          "default_start": "2021-01-01",
+          "default_end": "2026-12-31",
+          "pilot_start": "2025-01-01",
+          "pilot_end": "2026-12-31",
+          "max_dv_mmyr": 60.0
+        }
+      }
+    },
+    "aktogay_mine": {
+      "title": "Aktogay Copper Mine and Tailings Storage Facility",
+      "epsg": 32644,
+      "bbox_wgs84": [79.85, 46.87, 80.14, 47.07],
+      "zoom_bbox_wgs84": [79.875, 46.885, 79.965, 46.945],
+      "breach_lonlat": null,
+      "ref_lonlat": [79.93900, 46.95100],
+      "ref_radius_m": 600,
+      "aoi_geojson": "aoi/aktogay_2026.geojson",
+      "orbits": {
+        "ASC": {
+          "flight_direction": "ASCENDING",
+          "path": 85,
+          "bursts": ["085_180703_IW1", "085_180704_IW1"],
+          "default_start": "2021-01-01",
+          "default_end": "2026-12-31",
+          "pilot_start": "2025-04-01",
+          "pilot_end": "2026-08-01",
+          "max_dv_mmyr": 100.0
+        },
+        "DESC": {
+          "flight_direction": "DESCENDING",
+          "path": 34,
+          "bursts": ["034_071676_IW1"],
+          "default_start": "2025-08-01",
+          "default_end": "2026-12-31",
+          "pilot_start": "2025-08-01",
+          "pilot_end": "2026-12-31",
+          "max_dv_mmyr": 100.0
+        }
+      }
+    },
+    "kostanay_ssgpo_karatomar": {
+      "title": "Kostanay SSGPO Tailings and Karatomar Dam",
+      "epsg": 32641,
+      "bbox_wgs84": [62.95, 52.84, 63.36, 53.09],
+      "zoom_bbox_wgs84": [63.200, 53.010, 63.290, 53.060],
+      "breach_lonlat": null,
+      "ref_lonlat": [63.13400, 52.96190],
+      "ref_radius_m": 700,
+      "aoi_geojson": "aoi/kostanay_stage2.geojson",
+      "orbits": {
+        "DESC": {
+          "flight_direction": "DESCENDING",
+          "path": 166,
+          "bursts": ["166_355166_IW1", "166_355167_IW1"],
+          "default_start": "2021-01-01",
+          "default_end": "2026-12-31",
+          "pilot_start": "2025-04-01",
+          "pilot_end": "2026-12-31",
+          "max_dv_mmyr": 100.0
+        }
+      }
+    }
+  }
+}

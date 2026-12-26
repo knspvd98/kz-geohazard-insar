@@ -1,0 +1,8 @@
+{
+  "site_scores_sha256": "967e21d42253e3fd0322f90946def6feb25925b56fa4a3e26242495968880d89",
+  "plan_sha256": "101b34c5690bcc408b72fe3594c5badcf5b4ab5175ffe132f5a301d56fbe9e1b",
+  "n_planned_sites": 149,
+  "n_usable_sites": 148,
+  "n_future_leaks": 0,
+  "n_sig_failures": 0
+}

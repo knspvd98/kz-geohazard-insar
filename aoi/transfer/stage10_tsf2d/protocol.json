@@ -1,0 +1,65 @@
+{
+  "stage": 10,
+  "name": "stage10_tsf2d_pure_area_sbas",
+  "plan_sha256": "7586a9e0a07d06d31416b9bc6606d203b08fda08516225aa4cff32b62b643f3f",
+  "n_sites": 34,
+  "n_dropped_pit_coal": 3,
+  "dropped_sites": [
+    "TSF_0008",
+    "TSF_0013",
+    "TSF_0031"
+  ],
+  "roi_definition": {
+    "poly_sites": "convex_hull(p_smooth_poly) buffered outward by +180 m",
+    "open_sites": "crest_lines buffered by +-250 m (500 m wide strip)",
+    "ref_ring": "annulus +500 m to +1800 m outside roi_tsf",
+    "ref_anchor_fallback": "visually verified ref_lonlat from clean_belt_v3",
+    "crop_bbox": "roi_tsf buffered outward by +2200 m (covering ref_ring + margin)"
+  },
+  "sbas_config": {
+    "grid_m": 12,
+    "window_days": 180,
+    "windows": [
+      "365",
+      "180",
+      "30",
+      "7"
+    ],
+    "max_days": 48,
+    "max_bperp_m": 180.0,
+    "max_neighbors": 4,
+    "ifg_wavelength_m": 24,
+    "goldstein_wavelength_m": 96,
+    "min_window_epochs": 4,
+    "look_geometry": "dates[0]_only_causal"
+  },
+  "frozen_endpoints": {
+    "primary": [
+      "d_local_spatial_2d_30d",
+      "d_local_spatial_2d_7d"
+    ],
+    "secondary": [
+      "accel_2d_local_30d",
+      "accel_2d_local_7d",
+      "vel_2d_local_30d",
+      "vel_2d_local_7d"
+    ],
+    "patch_m": 48.0,
+    "annulus_inner_m": 160.0,
+    "annulus_outer_m": 320.0,
+    "coh_min": 0.45,
+    "min_patch_pixels": 12
+  },
+  "asf_summary": {
+    "elapsed_s": 8.7,
+    "n_1burst": 29,
+    "n_2burst": 5,
+    "min_margin_m": 567.8,
+    "n_dual_orbit_ok": 12,
+    "n_future_leaks": 0,
+    "min_dates_365": 13,
+    "min_dates_180": 6,
+    "min_dates_30": 8,
+    "min_dates_7": 7
+  }
+}

@@ -1,0 +1,16 @@
+\subsection{Operational False-Alarm Audit}
+Rolling 180-day windows stepped every 30 days evaluated across \SsevenCombFARControls{} satisfactory matched controls spanning \SsevenCombDamYears{} observed dam-years (full-crest \texttt{combined}; \SsevenFARControls{} controls and \SsevenDamYears{} dam-years under strict fixed-$M$) quantify the operational alert burden under frozen pilot thresholds (Table~\ref{tab:s7far} and Figure~\ref{fig:far}). Episodes separated by at least 90 days are clustered at the dam level with 95\% dam-clustered bootstrap intervals. For $C_{30,\mathrm{fixed}\,M}$ at the high-specificity threshold (\SsevenFARHighThr~mm~yr$^{-1}$), the false-alarm rate is \SsevenFARHighRate{} ([\SsevenFARHighCILo, \SsevenFARHighCIHi]) episodes per 100 dam-years; at the balanced threshold (\SsevenFARBalThr~mm~yr$^{-1}$), \SsevenFARBalRate{} ([\SsevenFARBalCILo, \SsevenFARBalCIHi]); and at the legacy threshold (\SsevenFARLegThr~mm~yr$^{-1}$), \SsevenFARLegRate{} ([\SsevenFARLegCILo, \SsevenFARLegCIHi]). Across all \SsevenCombFARControls{} controls (\SsevenCombDamYears{} dam-years), full-crest \texttt{combined} yields \SsevenCombHighRate{} ([\SsevenCombHighCILo, \SsevenCombHighCIHi]) episodes per 100 dam-years at \SsevenFARHighThr~mm~yr$^{-1}$. Abstention peaks in July during peak vegetation decorrelation (Figure~\ref{fig:far}B), while alert rates rise in late summer and autumn.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Operational false-alarm rates per 100 dam-years using frozen pilot thresholds.}
+  \label{tab:s7far}
+  \input{generated/tables/tab_stage7_far.tex}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig7_operational_far_and_seasonality.pdf}
+  \caption{Operational false-alarm audit on matched satisfactory US controls. Panel A reports episode rates per 100 dam-years (95\% dam-clustered CI) at frozen pilot thresholds for \texttt{c\_fixed\_M}. Panel B shows monthly abstention and alert fractions across rolling 180-day windows stepped every 30 days.}
+  \label{fig:far}
+\end{figure}

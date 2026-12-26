@@ -1,0 +1,5 @@
+rule,metric,threshold,total_episodes,far_rate,ci_lo,ci_hi,ep_epochs_cur_le12,frac_cur_le12,ep_min_epochs_le12,frac_min_le12,med_epochs_cur,med_min_epochs
+ctrl_p95_cohort_13.72,M0_raw,13.7242,77,69.08,56.96,82.02,40,0.5195,45,0.5844,12.0,11.0
+far11_p95_rolling,M0_raw,20.1034,30,26.92,17.98,36.65,25,0.8333,26,0.8667,11.0,10.5
+ref_20.10,M0_raw,20.1,30,26.92,17.98,36.65,25,0.8333,26,0.8667,11.0,10.5
+target_FAR_20,M0_raw,23.4808,22,19.74,11.82,28.46,20,0.9091,20,0.9091,11.0,11.0

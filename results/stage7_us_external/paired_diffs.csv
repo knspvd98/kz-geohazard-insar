@@ -1,0 +1,13 @@
+stratum,comparison,delta_auc,ci_lo,ci_hi,prob_gt_0
+primary_geotech,c30_full - v30_full,0.0048,-0.0495,0.0639,0.5553
+primary_geotech,d_local_spatial - d_local,0.0375,-0.0726,0.1456,0.7469
+primary_geotech,d_local - d_peak,0.0804,-0.0204,0.1837,0.9407
+secondary_hydro_overtop,c30_full - v30_full,0.0625,0.0,0.2083,0.8037
+secondary_hydro_overtop,d_local_spatial - d_local,0.0208,-0.3333,0.375,0.5322
+secondary_hydro_overtop,d_local - d_peak,0.0417,-0.1667,0.25,0.6213
+all_combined,c30_full - v30_full,0.0074,-0.0426,0.0605,0.5993
+all_combined,d_local_spatial - d_local,0.0368,-0.0646,0.139,0.7581
+all_combined,d_local - d_peak,0.0816,-0.0101,0.177,0.9583
+primary_geotech_tier1_controls_only,c30_full - v30_full,0.0048,-0.0495,0.0639,0.5553
+primary_geotech_tier1_controls_only,d_local_spatial - d_local,0.0375,-0.0726,0.1456,0.7469
+primary_geotech_tier1_controls_only,d_local - d_peak,0.0804,-0.0204,0.1837,0.9407

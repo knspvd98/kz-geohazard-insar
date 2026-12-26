@@ -1,0 +1,13 @@
+{
+  "n_sites": 49,
+  "n_done": 49,
+  "n_jrc_ok": 49,
+  "n_s1_ge4": 49,
+  "n_s1_any": 49,
+  "n_s2_ge4": 49,
+  "n_s2_any": 49,
+  "n_ls_eligible": 5,
+  "n_ls_any": 5,
+  "n_fallback_dry": 0,
+  "total_elapsed_s": 533.1
+}

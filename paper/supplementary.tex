@@ -1,0 +1,273 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=2.25cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{natbib}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage{float}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!60!black,
+  citecolor=blue!60!black,
+  urlcolor=blue!60!black,
+  pdfauthor={Dias Konyspayev},
+  pdftitle={Supplementary Material: Operational Limits of Sentinel-1 InSAR for Embankment Dam Failure Screening: Matched Validation and False-Alarm Analysis}
+}
+
+\input{generated/macros.tex}
+
+\title{Supplementary Material:\\Operational Limits of Sentinel-1 InSAR for Embankment Dam Failure Screening:\\Matched Validation and False-Alarm Analysis}
+\author{Dias Konyspayev\\[4pt]
+\small Kostanay Regional University, Kostanay, Kazakhstan\\
+\small \texttt{knspvd@gmail.com}}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\renewcommand{\thesection}{S\arabic{section}}
+\renewcommand{\theHsection}{supp.section.\arabic{section}}
+\renewcommand{\thetable}{S\arabic{table}}
+\renewcommand{\theHtable}{supp.table.\arabic{table}}
+\renewcommand{\thefigure}{S\arabic{figure}}
+\renewcommand{\theHfigure}{supp.figure.\arabic{figure}}
+
+\section*{Repository Stage-to-Section Crosswalk}
+To keep the main manuscript free of internal workflow numbering while preserving exact traceability to archived CSV/JSON directories, Table~\ref{tab:s0crosswalk} maps each repository subfolder under \texttt{results/} to the corresponding manuscript section.
+
+\begin{table}[htbp]
+  \centering
+  \renewcommand{\thetable}{S0}
+  \renewcommand{\theHtable}{supp.table.S0}
+  \caption{Crosswalk between repository archive directories and manuscript sections.}
+  \label{tab:s0crosswalk}
+  \small
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{lll}
+    \toprule
+    Repository Path (\texttt{results/}) & Analysis Phase & Manuscript Location \\
+    \midrule
+    \texttt{stage0\_4\_sardoba/} & Sardoba, Voroshilov, and Central Asian transfer & Sections 2, 4.1; Table 1; Fig.\ 2 \\
+    \texttt{stage5\_transfer/} & Anomaly repeatability and mechanism holdouts & Sections 2, 4.1; Fig.\ 3 \\
+    \texttt{stage6\_us\_pilot/} & Initial US pilot ($n=33$) and length-confounding audit & Sections 2, 4.2; Table 2; Fig.\ 4 \\
+    \texttt{stage7\_us\_external/} & Blinded 1:3 matched 148-dam US validation & Sections 2, 4.2--4.3; Tables 3--6; Figs.\ 5--7; S1--S3 \\
+    \texttt{stage11\_sbas\_variance/} & Missing-epoch variance bias and $M_0$--$M_5$ correction & Sections 3.2, 4.3; Fig.\ 8; S4 (Tables S2--S3) \\
+    \texttt{followup/stage9/} & Frozen 82-dam multiphysics holdout transfer audit & Section 5; S5 (Table S4) \\
+    \texttt{followup/stage10/} & External 33-site tailings facility validation & Section 5; S6 (Table S5) \\
+    \texttt{stage12\_multiphysics\_pilot/} & Pre-event 49-dam multiphysics ablation & Section 5; Fig.\ 9; S7 (Table S6) \\
+    \texttt{stage13\_ps\_ccd\_water\_dams/} & Automated-polygon PS-InSAR, 2D SBAS, and CCD pass & S8 (comparison note) \\
+    \texttt{large\_dams\_verified/} & Manually verified $z=17$--$19$ forensic audits & Section 6; Table 7; Figs.\ 10--11; S8 (Figs.\ S1--S2) \\
+    \bottomrule
+  \end{tabular}}
+\end{table}
+\setcounter{table}{0}
+
+\section{Exclusion Guards, Preflight Audit, and Protocol Freezing}
+All confirmatory US candidates were drawn from USACE NID satisfactory Earth dams and ASDSO incident records \citep{asdso_database,usace_nid}. Prior to blind geometry extraction, \SsevenExcludedAnchors{} prior anchors (8 Eurasian/African facilities and 45 pilot-pool US dams) were masked with a minimum haversine separation of \SsevenMinExclKm~km. Pairwise separation within the \SsevenNBlindPool{}-dam blind candidate pool was at least \SsevenMinInternalKm~km, with zero NID identifier collisions.
+
+Automatic crest tracing combined a shoreline-contour extraction step with a downstream-drop ridge detector using NAIP optical imagery, Sentinel-2 NDVI water gating, and USGS 3DEP elevation models \citep{usgs_3dep}. An independent secondary tracer audited $n=\SsevenGeomAuditN$ randomly sampled embankments (median inter-method centerline offset \SsevenGeomOffsetMed~m). Every passing candidate ($n=\SsevenPreflightN$) underwent a single-scene Sentinel-1 SLC burst preflight check confirming successful geocoding and zero bounding-box overlap failures. Following 1:3 matching on crest length ($\pm 25\%$), orbit direction, and calendar season ($\pm 0$~d), locked burst file lists were frozen in a label-free plan archive (\SsevenNPlanned{} dams: \SsevenNGeoCases{} geotechnical cases, \SsevenNHydroCases{} overtopping controls, 111 matched controls).
+
+\section{Confirmatory Window Completeness and Pre-Event Verification}
+Across \SsevenNPlanned{} planned dams (447 orbit-window jobs across three 180-day SBAS networks ending 365~d, 180~d, and 30~d before each evaluation date $t_c$), 445/447 completed cleanly and 2 missing catalog scenes affected a single matched control dam (\texttt{S7\_0328}). Zero SBAS inversion failures occurred across the cohort, and automated auditing confirmed \SsevenNFutureLeaks{} acquisitions or interferometric pairs dated after each dam's decision cutoff.
+
+\section{Missingness Bounds and Subgroup Sensitivity}
+Table~\ref{tab:s7sens} reproduces the full subgroup sensitivity slice comparison for $\Delta\mathrm{ROC\text{-}AUC}$ ($C_{30,\mathrm{fixed}\,M} - V_{30,\mathrm{fixed}\,M}$) on the fixed-$M$ subset ($n=\SsevenNFM$: \SsevenNFMPos{} cases, \SsevenNFMNeg{} controls). Because \SsevenAbstainedPct\% of dams in the primary geotechnical stratum lacked six coherent non-overlapping 25~m centers, Manski worst-case bounds span $[\SsevenManskiMin, \SsevenManskiMax]$.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Subgroup sensitivity across orbit direction, crest length, and severity on the fixed-$M$ confirmatory subset.}
+  \label{tab:s7sens}
+  \input{generated/tables/tab_stage7_sensitivity.tex}
+\end{table}
+
+\section{Operational False-Alarm Rates at $k/7$ Failures and LOO Audit}
+Table~\ref{tab:s11far} summarizes exact rolling false-alarm rates (lag-11, episodes per 100 dam-years) at \emph{in-sample} thresholds detecting $k/7$ confirmed US failures under unconfirmed ($111.46$ control dam-years) and 2-window confirmation (50~m tolerance; $101.19$ control dam-years) control rules, clearly distinct from the $209.94$ single-window control dam-years in Main Table~6. At $1/7$ (Lake Kimble Dam), unconfirmed episode counts are $40$ ($M_0$), $12$ ($M_2$), and $4$ ($M_4$), while 2-window confirmed episode counts are $22$ ($M_0$), $3$ ($M_2$), and $1$ ($M_4$). Because equivalent continuous pre-failure multi-window stacks were unavailable for the 7 failure cases, true-positive sensitivity under 2-window confirmation was not tested prospectively.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Operational false-alarm rates (episodes per 100 dam-years, lag-11; $111.46$ dam-years unconfirmed, $101.19$ dam-years 2-window confirmed) at in-sample thresholds for $k/7$ confirmed failures detected (unconfirmed / 2-window on controls).}
+  \label{tab:s11far}
+  \small
+  \begin{tabular}{lrrrr}
+    \toprule
+    Method & $1/7$ (u / 2w) & $2/7$ (u / 2w) & $3/7$ (u / 2w) & $4/7$ (u / 2w) \\
+    \midrule
+    $M_0$ (raw) & 35.89 / 21.74 & 68.19 / 41.51 & 76.26 / 46.45 & 117.53 / 88.94 \\
+    $M_1$ (epoch norm.) & 31.40 / 17.79 & 56.52 / 27.67 & 106.77 / 64.23 & 119.33 / 108.71 \\
+    $M_2$ (comb.\ norm.) & 10.77 / 2.96 & 44.86 / 13.84 & 90.62 / 44.47 & 124.71 / 97.83 \\
+    $M_3$ (Student quad.) & 17.05 / 4.94 & 44.86 / 20.75 & 72.67 / 30.64 & 117.53 / 91.91 \\
+    $M_4$ (comb.\ + ev.) & 3.59 / 0.99 & 26.92 / 6.92 & 69.98 / 29.65 & 99.59 / 41.51 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Table~\ref{tab:s11loo} summarizes leave-one-epoch-out (LOO) stability across the 7 confirmed US operational failures plus Pilot Grove Site 62 (\texttt{S7\_0253}). Only Lake Kimble Dam (\texttt{S7\_0293}) and Pilot Grove Site 62 stayed spatially locked within $\pm 30$~m with sustained alerts above 20 episodes per 100 dam-years.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Leave-one-epoch-out (LOO) spatial stability of peak $M_0$ and $M_2$ scores across 7 confirmed US failures and Pilot Grove Site 62. F20 and F10 denote thresholds corresponding to 20 and 10 episodes per 100 dam-years.}
+  \label{tab:s11loo}
+  \small
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{llrrrrrr}
+    \toprule
+    Site & Dam Name & Ep (30d) & $M_0$ Full & $M_0$ LOO [min, max] & $M_2$ Full & $M_2$ $\pm 30$~m & $M_2 \ge$F20 / F10 \\
+    \midrule
+    \texttt{S7\_0018} & Baxley 501 Pond Dam & 15 & 6.770 & [3.880, 9.679] & 2.761 & 15/15 & 0/15 / 0/15 \\
+    \texttt{S7\_0062} & Weso Creek & 14 & 13.808 & [7.095, 19.967] & 5.203 & 11/14 & 1/14 / 0/14 \\
+    \texttt{S7\_0184} & Crawford Pond Dam & 12 & 12.669 & [7.164, 25.018] & 4.063 & 12/12 & 1/12 / 0/12 \\
+    \texttt{S7\_0191} & Wright & 15 & 1.126 & [0.270, 3.876] & 0.711 & 11/15 & 0/15 / 0/15 \\
+    \texttt{S7\_0230} & Mlsna & 14 & 7.683 & [4.375, 12.314] & 3.046 & 12/14 & 0/14 / 0/14 \\
+    \texttt{S7\_0253} & Pilot Grove Site 62 (defect) & 13 & 18.897 & [14.402, 22.127] & 6.726 & 12/13 & 4/13 / 0/13 \\
+    \texttt{S7\_0293} & Lake Kimble Dam & 14 & 17.736 & [13.120, 27.840] & 6.701 & 14/14 & 6/14 / 4/14 \\
+    \texttt{S7\_0332} & Lake Darpo Dam & 12 & 9.269 & [7.090, 16.195] & 3.021 & 6/12 & 0/12 / 0/12 \\
+    \bottomrule
+  \end{tabular}}
+\end{table}
+
+\section{Frozen 82-Dam Multiphysics Holdout Transfer Audit}
+To test whether multiphysics fusion discovered on a 50-dam development split (13 geotechnical cases, 37 controls) generalized out-of-sample, five fusion endpoints were frozen (protocol SHA-256 prefix \texttt{3e44f3ee}) before fetching features for the remaining 98 dams of the same 148-dam US cohort---an internal split rather than a separate independent external cohort (82 \texttt{primary\_geotech}: 21 cases, 61 controls, 21 matched groups; 16 \texttt{hydro\_overtop}: 4 cases, 12 controls; zero overlap; zero future-date leaks). Table~\ref{tab:s9holdout} shows that every frozen multiphysics endpoint failed to replicate on the 82-dam holdout, underperforming standalone InSAR ($D_{\mathrm{local}}^{\mathrm{spatial}} = 0.654$). The primary endpoint \texttt{P7f\_aqd\_ndmi\_hydro} collapsed from pilot $\mathrm{AUC}=0.758$ to holdout $\mathrm{AUC}=0.553$ (95\% CI $0.413$--$0.688$), a $-0.205$ drop consistent with small-$n$ overfitting.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Frozen pre-registered multiphysics endpoints and standalone baselines on the untouched 82-dam US holdout (\texttt{primary\_geotech}, 21 cases vs.\ 61 controls).}
+  \label{tab:s9holdout}
+  \small
+  \begin{tabular}{llrrr}
+    \toprule
+    Endpoint / Feature & Role & Pilot-50 AUC & Holdout-82 AUC [95\% CI] & AP \\
+    \midrule
+    \texttt{P7f\_aqd\_ndmi\_hydro} & Primary frozen fusion & 0.758 & 0.553 [0.413, 0.688] & 0.292 \\
+    \texttt{P\_seepage\_insar} & Dry-slope fusion & 0.744 & 0.597 [0.464, 0.726] & 0.328 \\
+    \texttt{P6\_non\_insar} & Zero-InSAR fusion & 0.721 & 0.433 [0.306, 0.566] & 0.224 \\
+    \texttt{P5f\_all5} & All-5-channel fusion & 0.751 & 0.516 [0.386, 0.650] & 0.260 \\
+    \texttt{P1\_dls\_ndmi\_hydro} & DLS + multiphysics & 0.673 & 0.604 [0.458, 0.748] & 0.335 \\
+    \midrule
+    \texttt{d\_local\_spatial} & Baseline InSAR & 0.549 & 0.654 [0.511, 0.789] & 0.438 \\
+    \texttt{accel\_quad\_diff} & Baseline InSAR & 0.692 & 0.608 [0.473, 0.738] & 0.316 \\
+    \texttt{neg\_coh\_365\_med} & Baseline coherence & 0.645 & 0.625 [0.486, 0.760] & 0.332 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{External Validation on 33 Tailings Storage Facilities}
+As an independent cross-domain test, 2D InSAR deformation metrics were evaluated across 33 tailings storage facilities (TSFs): 12 geotechnical failures, 2 hydrological overtopping failures, and 19 non-failing controls (131 evaluated windows across lead times and geometry cuts). Table~\ref{tab:s10tsf} shows that on geotechnical failures ($n=12$ vs.\ $19$), deformation scores hovered near chance ($\mathrm{AUC}=0.518$ at 30~d and $0.544$ at 7~d for $D_{\mathrm{local}}^{\mathrm{spatial}}$), whereas raw 365-day coherence alone reached $\mathrm{AUC}=0.741$ (95\% CI $0.548$--$0.908$) due to systematic surface and operational differences between failed and control facilities. After OLS residualization on coherence and ROI area, all deformation metrics remained near chance ($0.526$--$0.570$).
+
+\begin{table}[H]
+  \centering
+  \caption{External TSF validation on geotechnical failures ($n=12$ vs.\ $19$ controls; 33 facilities total including 2 overtopping failures) from archived 2D InSAR metrics.}
+  \label{tab:s10tsf}
+  \small
+  \begin{tabular}{lrrr}
+    \toprule
+    Metric / Audit & AUC & 95\% Bootstrap CI & AP \\
+    \midrule
+    \texttt{d\_local\_spatial\_2d\_30d} & 0.518 & [0.307, 0.719] & 0.446 \\
+    \texttt{d\_local\_spatial\_2d\_7d} & 0.544 & [0.333, 0.746] & 0.414 \\
+    \texttt{accel\_2d\_local\_30d} & 0.509 & [0.303, 0.711] & 0.387 \\
+    \texttt{accel\_2d\_local\_7d} & 0.557 & [0.351, 0.754] & 0.427 \\
+    \texttt{vel\_2d\_local\_30d} & 0.535 & [0.329, 0.733] & 0.456 \\
+    \texttt{vel\_2d\_local\_7d} & 0.583 & [0.373, 0.785] & 0.464 \\
+    \texttt{neg\_coh\_365\_med\_roi} (raw confounder) & 0.741 & [0.548, 0.908] & 0.649 \\
+    \midrule
+    OLS resid(\texttt{coh, area}): \texttt{d\_local\_spatial\_2d\_30d} & 0.561 & [0.351, 0.759] & --- \\
+    OLS resid(\texttt{coh, area}): \texttt{d\_local\_spatial\_2d\_7d} & 0.526 & [0.316, 0.737] & --- \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{Global Five-Dam Hydrometeorological Percentiles}
+Table~\ref{tab:s12global} lists strictly pre-event-only ($\mathrm{lead}=1$~d) hydrometeorological percentiles and Landsat LST cold anomalies across all five global water-retaining failures. Note that Swar Chaung (2018) had no cloud-free Landsat scene in the pre-event window.
+
+\begin{table}[H]
+  \centering
+  \caption{Pre-event-only hydrometeorological percentiles and Landsat LST cold anomalies ($\mathrm{lead}=1$~d, strictly $t < t_{\mathrm{event}}$) across five global water-retaining dam failures. This strictly pre-event-only window explains the minor numerical shift relative to the event-inclusive 30-day window ($t \le t_{\mathrm{event}}$) in Main Table~7; both place all three rain-driven global failures in the $98.0$--$99.7$th percentile.}
+  \label{tab:s12global}
+  \small
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{llrrrrrr}
+    \toprule
+    Dam & Event Date & 7-d rain pct & 30-d rain pct & Deep soil pct & GloFAS 7-d pct & Max hydro $z$ & LST cold $z$ \\
+    \midrule
+    Edenville & 2020-05-19 & 99.9\% & 98.1\% & 99.2\% & 58.9\% & $+5.39$ & $+4.76$ \\
+    Toddbrook & 2019-08-01 & 100.0\% & 98.1\% & 91.1\% & 98.7\% & $+4.70$ & $-0.37$ \\
+    Swar Chaung & 2018-08-29 & 93.7\% & 99.7\% & 100.0\% & 99.7\% & $+2.95$ & --- \\
+    Spencer & 2019-03-14 & 95.8\% & 77.1\% & 94.9\% & 22.3\% & $+2.12$ & $+0.24$ \\
+    Sardoba & 2020-05-01 & 88.3\% & 92.6\% & 21.7\% & 86.0\% & $+1.70$ & $+1.52$ \\
+    \bottomrule
+  \end{tabular}}
+\end{table}
+
+\section{Additional Verified Forensic Figures}
+Table~\ref{tab:s7coverage} summarizes the heterogeneous Sentinel-1 sensor modalities and failure-zone coverage across the four pixel-verified global water-retaining dam failures. An initial automated polygon pass also yielded null results across all completed orbits ($z_{\mathrm{drop,14d}}$ between $-1.37$ and $+0.98$; Toddbrook ASC concrete PS median $-0.40$~mm~yr$^{-1}$, $n=27$). Because automated polygons suffered minor edge clipping and shadow artifacts, all main-text quantitative claims and figures use the manually verified $z=17$--$19$ polygons. Figures~\ref{fig:swar} and~\ref{fig:spencer} present the four-panel forensic plates for Swar Chaung (2018) and Spencer (2019).
+
+\begin{table}[H]
+  \centering
+  \caption{Available Sentinel-1 sensor modalities and failure-zone coverage across the four verified global water-retaining dam failures.}
+  \label{tab:s7coverage}
+  \small
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{llll}
+    \toprule
+    Dam (Event Date) & SBAS Geometry & PS-InSAR Failure Zone & 12-day CCD \\
+    \midrule
+    Toddbrook Reservoir (2019-08-01) & 2D (\texttt{Up}/\texttt{EW}) SBAS & 31 PS scatterers in failure zone & Yes \\
+    Edenville Dam (2020-05-19) & ASC LOS SBAS & 14 PS scatterers in failure zone & Yes \\
+    Swar Chaung / Swa Dam (2018-08-29) & 2D (\texttt{Up}/\texttt{EW}) SBAS & 0 PS scatterers in failure zone & Yes \\
+    Spencer Dam (2019-03-14) & ASC LOS SBAS & Not processed (N/A) & Not processed (N/A) \\
+    \bottomrule
+  \end{tabular}}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.96\textwidth]{figures/fig_swar_chaung_2018_journal.png}
+  \caption{Pixel-verified ($z=17$) forensic audit of the 2018 Swar Chaung (Swa) Dam duck-bill concrete spillway collapse. Extreme monsoon rainfall ($754.1$~mm in 30 days, $98.0$th percentile) drove failure with no pre-event 2D SBAS subsidence ($+6.42$ vs.\ $-0.28$~mm~yr$^{-1}$ intact), zero usable C-band PS scatterers ($n=0$, PS-InSAR uninformative), and flat 12-day CCD ($z_{\mathrm{drop,14d}}=-0.01$).}
+  \label{fig:swar}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.96\textwidth]{figures/fig_spencer_2019_journal.png}
+  \caption{Pixel-verified ($z=17$) forensic audit of the 2019 Spencer Dam ice-jam and overtopping failure showing both earthen dike breaches ($n_{\mathrm{fail}}=93$) alongside the surviving concrete spillway. Evaluation is limited to ascending LOS SBAS, which shows no pre-breach subsidence ($+7.95$ vs.\ $+1.21$~mm~yr$^{-1}$ intact, $\Delta=+6.75$~mm~yr$^{-1}$).}
+  \label{fig:spencer}
+\end{figure}
+
+\section{Primary-Mechanism Sensitivity Analysis}
+Because a dam enters the confirmatory geotechnical stratum if a geotechnical mechanism appears among its top two reported mechanisms, the 34 cases include 27 non-failure incidents and 7 confirmed failures; by primary mechanism (\texttt{incident\_mech\_1}), two failures (Baxley 501, Crawford Pond) are coded as overtopping and one (Wright) as debris clogging. Table~\ref{tab:s8mech} reports ROC-AUC with 5{,}000-resample stratified bootstrap 95\% confidence intervals from \texttt{results/\allowbreak stage11\_\allowbreak sbas\_\allowbreak variance/\allowbreak primary\_\allowbreak mech\_\allowbreak sensitivity.csv} as non-geotechnical primary codes and non-failure incidents are successively removed. Note that the pure-primary geotechnical failure subset ($n=4$: Weso Creek, Mlsna, Lake Kimble, Lake Darpo) is very small and includes Hurricane Florence clustering in South Carolina, so those estimates carry wide uncertainty.
+
+\begin{table}[H]
+  \centering
+  \caption{Primary-mechanism sensitivity analysis comparing $M_0$, $M_2$, and $M_4$ against the 98 matched geotechnical controls (5{,}000-resample stratified bootstrap 95\% CIs).}
+  \label{tab:s8mech}
+  \small
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{lcccc}
+    \toprule
+    Subset & $n$ (cases / ctrl) & $M_0$ AUC [95\% CI] & $M_2$ AUC [95\% CI] & $M_4$ AUC [95\% CI] \\
+    \midrule
+    All geotechnical & 34 / 98 & 0.610 [0.502, 0.713] & 0.592 [0.483, 0.697] & 0.605 [0.496, 0.711] \\
+    Excluding 3 disputed failures & 31 / 98 & 0.620 [0.514, 0.722] & 0.601 [0.490, 0.707] & 0.604 [0.495, 0.708] \\
+    Strictly geotechnical primary mechanism & 24 / 98 & 0.629 [0.520, 0.735] & 0.611 [0.495, 0.725] & 0.616 [0.505, 0.725] \\
+    Confirmed failures & 7 / 98 & 0.695 [0.442, 0.897] & 0.679 [0.439, 0.875] & 0.748 [0.500, 0.932] \\
+    Pure-primary geotechnical failures & 4 / 98 & 0.839 [0.681, 0.972] & 0.816 [0.645, 0.980] & 0.844 [0.684, 0.995] \\
+    \bottomrule
+  \end{tabular}}
+\end{table}
+
+\section{Reproducibility and Archived Outputs}
+{\raggedright
+Seven core processing modules remain unchanged relative to the frozen reference build: \texttt{dam\_stage6.py}, \texttt{dam\_stage5.py}, \texttt{dam\_transfer.py}, \texttt{run\_s1\_burst\_insar.py}, \texttt{run\_sbas\_2d.py}, \texttt{sbas\_pairs.py}, and \texttt{shardara\_transfer.py}. The nine network-variance, multiphysics, and PS/CCD scripts are archived directly under \texttt{scripts/}: \texttt{run\_stage11\_step1\_variance.py}, \texttt{run\_stage11\_step1\_epoch\_drop.py}, \texttt{run\_stage11\_forensic\_figure.py}, \texttt{build\_pilot\_cohort.py}, \texttt{fetch\_hydro.py}, \texttt{fetch\_eo\_channels.py}, \texttt{evaluate\_pilot.py}, \texttt{analyze\_ps\_ccd.py}, and \texttt{launch\_ps\_ccd\_kaggle.py} (configurable via \texttt{CRESTGUARD\_WORK\_ROOT}). Macros and tables are generated by \texttt{scripts/build\_paper\_assets.py}, synthesis figures by \texttt{scripts/make\_synthesis\_figures.py}, polygon and forensic outputs by \texttt{scripts/build\_verified\_polygons.py} and \texttt{scripts/recompute\_and\_plot\_journal.py}, and numerical consistency is checked automatically by \texttt{scripts/\allowbreak verify\_manuscript\_numbers.py}. All code and summary archives listed in Table~\ref{tab:s0crosswalk} are hosted at \url{https://github.com/knspvd98/crestguard}.
+\par}
+
+\bibliographystyle{plainnat}
+\bibliography{refs}
+
+\end{document}

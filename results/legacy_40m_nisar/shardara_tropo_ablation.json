@@ -1,0 +1,18 @@
+{
+  "ASC_height_corr": {
+    "ts_file": "timeseries_tropHgt_ramp_demErr.h5",
+    "dam_vel_med": 7.42,
+    "urb_vel_med": 1.15,
+    "dam_minus_urb": 6.27,
+    "dam_spatial_std": 5.24,
+    "n_steps_gt4mm": 16
+  },
+  "DESC_OPERA_tropo": {
+    "ts_file": "timeseries_OPERA_ramp_demErr.h5",
+    "dam_vel_med": -0.01,
+    "urb_vel_med": 0.32,
+    "dam_minus_urb": -0.32,
+    "dam_spatial_std": 1.42,
+    "n_steps_gt4mm": 5
+  }
+}

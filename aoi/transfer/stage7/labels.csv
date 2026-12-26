@@ -1,0 +1,150 @@
+site,nid,case,stratum,matched_group_id,incident_date,incident_type,incident_mech_1,control_verification_tier,far_eligible,state
+S7_0018,SC01805,1,geotech,G_S7_0018,2018-09-16,failure,overtopping,nan,False,SC
+S7_0230,WI00403,1,geotech,G_S7_0230,2018-08-28,failure,abutment failure,nan,False,WISCONSIN
+S7_0293,TX03743,1,geotech,G_S7_0293,2022-04-24,failure,piping,nan,False,TEXAS
+S7_0184,SC01902,1,geotech,G_S7_0184,2018-09-16,failure,overtopping,nan,False,SC
+S7_0062,WI00649,1,geotech,G_S7_0062,2022-04-19,failure,piping,nan,False,WISCONSIN
+S7_0332,SC00625,1,geotech,G_S7_0332,2018-09-16,failure,piping,nan,False,SC
+S7_0191,TN14112,1,geotech,G_S7_0191,2020-04-03,failure,debris clogging,nan,False,TN
+S7_0066,MN01804,1,geotech,G_S7_0066,2020-05-01,non-failure,foundation deficiency,nan,False,MINNESOTA
+S7_0226,CO00009,1,geotech,G_S7_0226,2018-06-11,non-failure,sinkhole,nan,False,COLORADO
+S7_0193,SC01869,1,geotech,G_S7_0193,2018-09-16,non-failure,overtopping,nan,False,SC
+S7_0083,WI00000,1,geotech,G_S7_0083,2019-11-01,non-failure,piping,nan,False,WI
+S7_0296,CO01089,1,geotech,G_S7_0296,2023-05-23,non-failure,excessive/increased seepage,nan,False,COLORADO
+S7_0331,OH01611,1,geotech,G_S7_0331,2018-06-28,non-failure,piping,nan,False,OH
+S7_0168,OH00419,1,geotech,G_S7_0168,2023-03-29,non-failure,slope stability,nan,False,OHIO
+S7_0115,SD00758,1,geotech,G_S7_0115,2019-06-13,non-failure,sinkhole,nan,False,SOUTH DAKOTA
+S7_0309,OH00283,1,geotech,G_S7_0309,2019-02-20,non-failure,slope stability,nan,False,OHIO
+S7_0101,CO01772,1,geotech,G_S7_0101,2020-09-25,non-failure,accident or misoperation,nan,False,COLORADO
+S7_0204,VA700004,1,geotech,G_S7_0204,2020-06-05,non-failure,sinkhole,nan,False,VIRGINIA
+S7_0016,TX01339,1,geotech,G_S7_0016,2019-01-04,non-failure,sliding,nan,False,TEXAS
+S7_0229,CA00504,1,geotech,G_S7_0229,2021-02-04,non-failure,excessive/increased seepage,nan,False,CALIFORNIA
+S7_0119,OH00353,1,geotech,G_S7_0119,2018-04-18,non-failure,piping,nan,False,OHIO
+S7_0348,MS00338,1,geotech,G_S7_0348,2020-01-14,non-failure,sliding,nan,False,MISSISSIPPI
+S7_0067,SD00029,1,geotech,G_S7_0067,2019-01-01,non-failure,spillway chute failure,nan,False,SOUTH DAKOTA
+S7_0176,CO02370,1,geotech,G_S7_0176,2023-05-13,non-failure,debris clogging,nan,False,COLORADO
+S7_0345,TX00794,1,geotech,G_S7_0345,2024-05-03,non-failure,excessive/increased seepage,nan,False,TEXAS
+S7_0237,KY00133,1,geotech,G_S7_0237,2022-04-27,non-failure,piping,nan,False,KENTUCKY
+S7_0337,IA00914,1,geotech,G_S7_0337,2019-05-29,non-failure,sinkhole,nan,False,IOWA
+S7_0248,ND00009,1,geotech,G_S7_0248,2019-09-21,non-failure,high reservoir level,nan,False,NORTH DAKOTA
+S7_0329,MS02274,1,geotech,G_S7_0329,2020-02-12,non-failure,sliding,nan,False,MISSISSIPPI
+S7_0010,OH00574,1,geotech,G_S7_0010,2019-01-01,non-failure,excessive/increased seepage,nan,False,OHIO
+S7_0253,TX00485,1,geotech,G_S7_0253,2024-06-03,non-failure,sliding,nan,False,TEXAS
+S7_0162,NV00192,1,geotech,G_S7_0162,2020-01-01,non-failure,animal activity,nan,False,NEVADA
+S7_0326,MD00000,1,geotech,G_S7_0326,2020-03-02,non-failure,spillway pipe failure,nan,False,MD
+S7_0302,SD00328,1,geotech,G_S7_0302,2020-07-24,non-failure,spillway chute failure,nan,False,SOUTH DAKOTA
+S7_0194,WI00457,1,hydro_overtop,G_S7_0194,2018-06-17,failure,overtopping,nan,False,WI
+S7_0138,WY00723,1,hydro_overtop,G_S7_0138,2019-03-20,failure,high reservoir level,nan,False,WYOMING
+S7_0049,NE01792,1,hydro_overtop,G_S7_0049,2019-03-01,failure,overtopping,nan,False,NE
+S7_0183,SC00638,1,hydro_overtop,G_S7_0183,2018-09-16,failure,insufficient spillway capacity,nan,False,SC
+S7_0170,NY00892,0,control,G_S7_0018,2018-09-16,control,nan,tier1_regular_post_satisfactory,True,NEW YORK
+S7_0303,CT00130,0,control,G_S7_0018,2018-09-16,control,nan,tier1_regular_post_satisfactory,True,CONNECTICUT
+S7_0107,NE01802,0,control,G_S7_0018,2018-09-16,control,nan,tier1_regular_post_satisfactory,True,NEBRASKA
+S7_0239,WI01097,0,control,G_S7_0230,2018-08-28,control,nan,tier1_regular_post_satisfactory,True,WISCONSIN
+S7_0012,WI01035,0,control,G_S7_0230,2018-08-28,control,nan,tier1_regular_post_satisfactory,True,WISCONSIN
+S7_0189,WI00382,0,control,G_S7_0230,2018-08-28,control,nan,tier1_regular_post_satisfactory,True,WISCONSIN
+S7_0347,WV05716,0,control,G_S7_0293,2022-04-24,control,nan,tier1_regular_post_satisfactory,True,WEST VIRGINIA
+S7_0344,NE02486,0,control,G_S7_0293,2022-04-24,control,nan,tier1_regular_post_satisfactory,True,NEBRASKA
+S7_0077,MA00840,0,control,G_S7_0293,2022-04-24,control,nan,tier1_regular_post_satisfactory,True,MASSACHUSETTS
+S7_0265,AR00883,0,control,G_S7_0184,2018-09-16,control,nan,tier1_regular_post_satisfactory,True,ARKANSAS
+S7_0315,NJ00038,0,control,G_S7_0184,2018-09-16,control,nan,tier1_regular_post_satisfactory,True,NEW JERSEY
+S7_0013,NE02419,0,control,G_S7_0184,2018-09-16,control,nan,tier1_regular_post_satisfactory,True,NEBRASKA
+S7_0034,NY00625,0,control,G_S7_0062,2022-04-19,control,nan,tier1_regular_post_satisfactory,True,NEW YORK
+S7_0235,KS02415,0,control,G_S7_0062,2022-04-19,control,nan,tier1_regular_post_satisfactory,True,KANSAS
+S7_0146,KS07846,0,control,G_S7_0062,2022-04-19,control,nan,tier1_regular_post_satisfactory,True,KANSAS
+S7_0014,CT00249,0,control,G_S7_0332,2018-09-16,control,nan,tier1_regular_post_satisfactory,True,CONNECTICUT
+S7_0058,NE00064,0,control,G_S7_0332,2018-09-16,control,nan,tier1_regular_post_satisfactory,True,NEBRASKA
+S7_0131,NY00022,0,control,G_S7_0332,2018-09-16,control,nan,tier1_regular_post_satisfactory,True,NEW YORK
+S7_0305,AR00902,0,control,G_S7_0191,2020-04-03,control,nan,tier1_regular_post_satisfactory,True,ARKANSAS
+S7_0266,AR00474,0,control,G_S7_0191,2020-04-03,control,nan,tier1_regular_post_satisfactory,True,ARKANSAS
+S7_0267,AL83101,0,control,G_S7_0191,2020-04-03,control,nan,tier1_regular_post_satisfactory,True,ALABAMA
+S7_0289,CA00033,0,control,G_S7_0066,2020-05-01,control,nan,tier1_regular_post_satisfactory,True,CALIFORNIA
+S7_0125,CO02852,0,control,G_S7_0066,2020-05-01,control,nan,tier1_regular_post_satisfactory,True,COLORADO
+S7_0281,MN00992,0,control,G_S7_0066,2020-05-01,control,nan,tier1_regular_post_satisfactory,True,MINNESOTA
+S7_0032,AZ00178,0,control,G_S7_0226,2018-06-11,control,nan,tier1_regular_post_satisfactory,True,ARIZONA
+S7_0252,CA00378,0,control,G_S7_0226,2018-06-11,control,nan,tier1_regular_post_satisfactory,True,CALIFORNIA
+S7_0336,WI00393,0,control,G_S7_0193,2018-09-16,control,nan,tier1_regular_post_satisfactory,True,WISCONSIN
+S7_0001,NE02426,0,control,G_S7_0193,2018-09-16,control,nan,tier1_regular_post_satisfactory,True,NEBRASKA
+S7_0087,NY01227,0,control,G_S7_0193,2018-09-16,control,nan,tier1_regular_post_satisfactory,True,NEW YORK
+S7_0292,GA00873,0,control,G_S7_0083,2019-11-01,control,nan,tier1_regular_post_satisfactory,True,GEORGIA
+S7_0263,MA00638,0,control,G_S7_0083,2019-11-01,control,nan,tier1_regular_post_satisfactory,True,MASSACHUSETTS
+S7_0250,NE02322,0,control,G_S7_0083,2019-11-01,control,nan,tier1_regular_post_satisfactory,True,NEBRASKA
+S7_0154,CO01218,0,control,G_S7_0296,2023-05-23,control,nan,tier1_regular_post_satisfactory,True,COLORADO
+S7_0102,CO00176,0,control,G_S7_0331,2018-06-28,control,nan,tier1_regular_post_satisfactory,True,COLORADO
+S7_0180,NY00412,0,control,G_S7_0331,2018-06-28,control,nan,tier1_regular_post_satisfactory,True,NEW YORK
+S7_0046,NJ00159,0,control,G_S7_0331,2018-06-28,control,nan,tier1_regular_post_satisfactory,True,NEW JERSEY
+S7_0100,MI00197,0,control,G_S7_0168,2023-03-29,control,nan,tier1_regular_post_satisfactory,True,MICHIGAN
+S7_0234,CA00343,0,control,G_S7_0168,2023-03-29,control,nan,tier1_regular_post_satisfactory,True,CALIFORNIA
+S7_0029,CA00252,0,control,G_S7_0168,2023-03-29,control,nan,tier1_regular_post_satisfactory,True,CALIFORNIA
+S7_0231,NE00892,0,control,G_S7_0115,2019-06-13,control,nan,tier1_regular_post_satisfactory,True,NEBRASKA
+S7_0328,CO00327,0,control,G_S7_0115,2019-06-13,control,nan,tier1_regular_post_satisfactory,True,COLORADO
+S7_0088,KS02885,0,control,G_S7_0115,2019-06-13,control,nan,tier1_regular_post_satisfactory,True,KANSAS
+S7_0307,NY00093,0,control,G_S7_0309,2019-02-20,control,nan,tier1_regular_post_satisfactory,True,NEW YORK
+S7_0308,VA017006,0,control,G_S7_0309,2019-02-20,control,nan,tier1_regular_post_satisfactory,True,VIRGINIA
+S7_0319,CT00118,0,control,G_S7_0309,2019-02-20,control,nan,tier1_regular_post_satisfactory,True,CONNECTICUT
+S7_0142,CO02572,0,control,G_S7_0101,2020-09-25,control,nan,tier1_regular_post_satisfactory,True,COLORADO
+S7_0306,CO00241,0,control,G_S7_0101,2020-09-25,control,nan,tier1_regular_post_satisfactory,True,COLORADO
+S7_0141,CO00166,0,control,G_S7_0101,2020-09-25,control,nan,tier1_regular_post_satisfactory,True,COLORADO
+S7_0003,KS02455,0,control,G_S7_0204,2020-06-05,control,nan,tier1_regular_post_satisfactory,True,KANSAS
+S7_0198,IA02411,0,control,G_S7_0204,2020-06-05,control,nan,tier1_regular_post_satisfactory,True,IOWA
+S7_0211,FL00176,0,control,G_S7_0204,2020-06-05,control,nan,tier1_regular_post_satisfactory,True,FLORIDA
+S7_0196,AR00847,0,control,G_S7_0016,2019-01-04,control,nan,tier1_regular_post_satisfactory,True,ARKANSAS
+S7_0042,CA00327,0,control,G_S7_0016,2019-01-04,control,nan,tier1_regular_post_satisfactory,True,CALIFORNIA
+S7_0149,AR00648,0,control,G_S7_0016,2019-01-04,control,nan,tier1_regular_post_satisfactory,True,ARKANSAS
+S7_0068,CA00391,0,control,G_S7_0229,2021-02-04,control,nan,tier1_regular_post_satisfactory,False,CALIFORNIA
+S7_0093,NE01019,0,control,G_S7_0229,2021-02-04,control,nan,tier1_regular_post_satisfactory,True,NEBRASKA
+S7_0221,CA00275,0,control,G_S7_0229,2021-02-04,control,nan,tier1_regular_post_satisfactory,True,CALIFORNIA
+S7_0008,MI00558,0,control,G_S7_0119,2018-04-18,control,nan,tier1_regular_post_satisfactory,True,MICHIGAN
+S7_0323,CO01236,0,control,G_S7_0119,2018-04-18,control,nan,tier1_regular_post_satisfactory,True,COLORADO
+S7_0086,CT00333,0,control,G_S7_0119,2018-04-18,control,nan,tier1_regular_post_satisfactory,True,CONNECTICUT
+S7_0056,NE02216,0,control,G_S7_0348,2020-01-14,control,nan,tier1_regular_post_satisfactory,True,NEBRASKA
+S7_0070,KS02553,0,control,G_S7_0348,2020-01-14,control,nan,tier1_regular_post_satisfactory,True,KANSAS
+S7_0200,AR00289,0,control,G_S7_0348,2020-01-14,control,nan,tier1_regular_post_satisfactory,True,ARKANSAS
+S7_0272,NE01532,0,control,G_S7_0067,2019-01-01,control,nan,tier1_regular_post_satisfactory,True,NEBRASKA
+S7_0212,CA00417,0,control,G_S7_0067,2019-01-01,control,nan,tier1_regular_post_satisfactory,True,CALIFORNIA
+S7_0120,CO00205,0,control,G_S7_0067,2019-01-01,control,nan,tier1_regular_post_satisfactory,True,COLORADO
+S7_0227,CO00839,0,control,G_S7_0176,2023-05-13,control,nan,tier1_regular_post_satisfactory,True,COLORADO
+S7_0179,CO02012,0,control,G_S7_0176,2023-05-13,control,nan,tier1_regular_post_satisfactory,True,COLORADO
+S7_0153,CO01211,0,control,G_S7_0176,2023-05-13,control,nan,tier1_regular_post_satisfactory,True,COLORADO
+S7_0158,AR01238,0,control,G_S7_0345,2024-05-03,control,nan,tier1_regular_post_satisfactory,True,ARKANSAS
+S7_0121,AR00888,0,control,G_S7_0345,2024-05-03,control,nan,tier1_regular_post_satisfactory,True,ARKANSAS
+S7_0257,CO00295,0,control,G_S7_0345,2024-05-03,control,nan,tier1_regular_post_satisfactory,True,COLORADO
+S7_0037,KY01008,0,control,G_S7_0237,2022-04-27,control,nan,tier1_regular_post_satisfactory,True,KENTUCKY
+S7_0140,KY01070,0,control,G_S7_0237,2022-04-27,control,nan,tier1_regular_post_satisfactory,True,KENTUCKY
+S7_0173,KS09033,0,control,G_S7_0237,2022-04-27,control,nan,tier1_regular_post_satisfactory,True,KANSAS
+S7_0247,IA00467,0,control,G_S7_0337,2019-05-29,control,nan,tier1_regular_post_satisfactory,True,IOWA
+S7_0065,IA01254,0,control,G_S7_0337,2019-05-29,control,nan,tier1_regular_post_satisfactory,True,IOWA
+S7_0251,IA01664,0,control,G_S7_0337,2019-05-29,control,nan,tier1_regular_post_satisfactory,True,IOWA
+S7_0271,CO00301,0,control,G_S7_0248,2019-09-21,control,nan,tier1_regular_post_satisfactory,True,COLORADO
+S7_0260,WV02701,0,control,G_S7_0248,2019-09-21,control,nan,tier1_regular_post_satisfactory,True,WEST VIRGINIA
+S7_0256,MO30486,0,control,G_S7_0248,2019-09-21,control,nan,tier1_regular_post_satisfactory,True,MISSOURI
+S7_0228,MS03753,0,control,G_S7_0329,2020-02-12,control,nan,tier1_regular_post_satisfactory,True,MISSISSIPPI
+S7_0186,NE02668,0,control,G_S7_0329,2020-02-12,control,nan,tier1_regular_post_satisfactory,True,NEBRASKA
+S7_0270,AR00250,0,control,G_S7_0329,2020-02-12,control,nan,tier1_regular_post_satisfactory,True,ARKANSAS
+S7_0039,KS07613,0,control,G_S7_0010,2019-01-01,control,nan,tier1_regular_post_satisfactory,True,KANSAS
+S7_0333,AR00856,0,control,G_S7_0010,2019-01-01,control,nan,tier1_regular_post_satisfactory,True,ARKANSAS
+S7_0159,CT00367,0,control,G_S7_0010,2019-01-01,control,nan,tier1_regular_post_satisfactory,True,CONNECTICUT
+S7_0150,MO30283,0,control,G_S7_0253,2024-06-03,control,nan,tier1_regular_post_satisfactory,True,MISSOURI
+S7_0318,CA00816,0,control,G_S7_0253,2024-06-03,control,nan,tier1_regular_post_satisfactory,True,CALIFORNIA
+S7_0081,AR00416,0,control,G_S7_0253,2024-06-03,control,nan,tier1_regular_post_satisfactory,True,ARKANSAS
+S7_0002,CT00376,0,control,G_S7_0162,2020-01-01,control,nan,tier1_regular_post_satisfactory,True,CONNECTICUT
+S7_0284,IA02194,0,control,G_S7_0162,2020-01-01,control,nan,tier1_regular_post_satisfactory,True,IOWA
+S7_0325,KY01213,0,control,G_S7_0162,2020-01-01,control,nan,tier1_regular_post_satisfactory,True,KENTUCKY
+S7_0243,NE01217,0,control,G_S7_0326,2020-03-02,control,nan,tier1_regular_post_satisfactory,True,NEBRASKA
+S7_0340,AR01491,0,control,G_S7_0326,2020-03-02,control,nan,tier1_regular_post_satisfactory,True,ARKANSAS
+S7_0166,NE00914,0,control,G_S7_0326,2020-03-02,control,nan,tier1_regular_post_satisfactory,True,NEBRASKA
+S7_0129,NE01665,0,control,G_S7_0302,2020-07-24,control,nan,tier1_regular_post_satisfactory,True,NEBRASKA
+S7_0076,KY01167,0,control,G_S7_0302,2020-07-24,control,nan,tier1_regular_post_satisfactory,True,KENTUCKY
+S7_0311,CA00842,0,control,G_S7_0302,2020-07-24,control,nan,tier1_regular_post_satisfactory,True,CALIFORNIA
+S7_0335,CA82570,0,control,G_S7_0194,2018-06-17,control,nan,tier1_regular_post_satisfactory,True,CALIFORNIA
+S7_0092,NE00076,0,control,G_S7_0194,2018-06-17,control,nan,tier1_regular_post_satisfactory,True,NEBRASKA
+S7_0020,NE00549,0,control,G_S7_0194,2018-06-17,control,nan,tier1_regular_post_satisfactory,True,NEBRASKA
+S7_0103,OR00671,0,control,G_S7_0138,2019-03-20,control,nan,tier1_regular_post_satisfactory,True,OREGON
+S7_0207,NV10797,0,control,G_S7_0138,2019-03-20,control,nan,tier1_regular_post_satisfactory,True,NEVADA
+S7_0114,CO02677,0,control,G_S7_0138,2019-03-20,control,nan,tier1_regular_post_satisfactory,True,COLORADO
+S7_0027,NE00035,0,control,G_S7_0049,2019-03-01,control,nan,tier1_regular_post_satisfactory,True,NEBRASKA
+S7_0157,AR00286,0,control,G_S7_0049,2019-03-01,control,nan,tier1_regular_post_satisfactory,True,ARKANSAS
+S7_0322,GA03928,0,control,G_S7_0049,2019-03-01,control,nan,tier1_regular_post_satisfactory,True,GEORGIA
+S7_0203,MN00982,0,control,G_S7_0183,2018-09-16,control,nan,tier1_regular_post_satisfactory,True,MINNESOTA
+S7_0147,AR00848,0,control,G_S7_0183,2018-09-16,control,nan,tier1_regular_post_satisfactory,True,ARKANSAS
+S7_0174,IA02311,0,control,G_S7_0183,2018-09-16,control,nan,tier1_regular_post_satisfactory,True,IOWA
